@@ -1,0 +1,11 @@
+{
+  "name": "Study Sphere",
+  "description": "Learn. Compete. Improve. Excel. Free AI-powered educational platform for Classes 6–12 and competitive exam preparation.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
