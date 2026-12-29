@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookmarkPlus,
   Bot,
   Camera,
@@ -8,6 +9,7 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -17,11 +19,15 @@ import {
   Globe,
   HelpCircle,
   History,
+  Maximize2,
   MessageSquarePlus,
   Mic,
   MicOff,
+  Minimize2,
   Paperclip,
   Pause,
+  Pencil,
+  Pin,
   Play,
   RefreshCw,
   RotateCcw,
@@ -29,6 +35,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Tag,
@@ -66,6 +73,7 @@ import {
   subscribeToWatchedVideos,
 } from '../../lib/videoEngagementService';
 import { AiEngineSelector } from '../AiEngineSelector';
+import { VoiceReadAloudBar } from '../VoiceReadAloudBar';
 import { FormattedStudyText } from '../FormattedStudyText';
 import { StudioVideoCanvas } from '../StudioVideoCanvas';
 import { VideoReviewPanel } from '../video/VideoReviewPanel';
@@ -73,6 +81,7 @@ import { ViggiMascot } from '../ViggiMascot';
 import type {
   ChapterProgress,
   ExamRecord,
+  MistakeVaultItem,
   StudyNote,
   SubjectSyllabus,
   SupportedLanguage,
@@ -90,6 +99,7 @@ interface TutorViewProps {
   prefillPrompt?: { subject: string; prompt: string } | null;
   onSaveSession: (session: TutorSession, isNew: boolean) => Promise<void>;
   onSaveToNotes: (note: StudyNote) => Promise<void>;
+  onCaptureMistake?: (item: MistakeVaultItem) => Promise<void>;
 }
 
 const NEW_SESSION_ID = '__NEW_SESSION__';
@@ -317,6 +327,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   prefillPrompt,
   onSaveSession,
   onSaveToNotes,
+  onCaptureMistake,
 }) => {
   // Always open on a fresh New Chat every time AI Study Companion is opened
   const [activeSessionId, setActiveSessionId] = useState<string>(NEW_SESSION_ID);
@@ -326,6 +337,14 @@ export const TutorView: React.FC<TutorViewProps> = ({
   const [mode, setMode] = useState('explain');
   const [teachingStyle, setTeachingStyle] = useState<TutorTeachingStyle>('adaptive');
   const [agentRole, setAgentRole] = useState<TutorAgentRole>('auto');
+  const [explainLevel, setExplainLevel] = useState<'beginner' | 'standard' | 'advanced'>('standard');
+  const [simpleEnglish, setSimpleEnglish] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ss_simple_english') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [input, setInput] = useState(prefillPrompt?.prompt || '');
   const [sending, setSending] = useState(false);
   const [pendingText, setPendingText] = useState<string | null>(null);
@@ -348,6 +367,41 @@ export const TutorView: React.FC<TutorViewProps> = ({
     loadDismissedQuestionKeys(profile.uid)
   );
 
+  // Enhanced chat management (full-screen, search, pin, rename, delete-confirm, copy)
+  const chatMetaKey = `ss_chat_meta_v1_${profile.uid}`;
+  const [isFullscreenChat, setIsFullscreenChat] = useState(false);
+  const [chatSearchQuery, setChatSearchQuery] = useState('');
+  const [chatSubjectFilter, setChatSubjectFilter] = useState('All');
+  const [chatMeta, setChatMeta] = useState<{
+    pinned: Record<string, boolean>;
+    titles: Record<string, string>;
+    hidden: Record<string, boolean>;
+  }>(() => {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(`ss_chat_meta_v1_${profile.uid}`) || '{}');
+      return {
+        pinned: raw?.pinned && typeof raw.pinned === 'object' ? raw.pinned : {},
+        titles: raw?.titles && typeof raw.titles === 'object' ? raw.titles : {},
+        hidden: raw?.hidden && typeof raw.hidden === 'object' ? raw.hidden : {},
+      };
+    } catch {
+      return { pinned: {}, titles: {}, hidden: {} };
+    }
+  });
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
+  const [copiedMsgIdx, setCopiedMsgIdx] = useState<number | null>(null);
+
+  const persistChatMeta = (next: typeof chatMeta) => {
+    setChatMeta(next);
+    try {
+      window.localStorage.setItem(chatMetaKey, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota
+    }
+  };
+
   // Photo / File attachments
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [messagePreviews, setMessagePreviews] = useState<Record<string, string[]>>({});
@@ -362,6 +416,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
     onAllow: () => void;
   } | null>(null);
   const [showPermissionsPanel, setShowPermissionsPanel] = useState(false);
+  const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
 
   // Camera capture modal
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -491,24 +546,80 @@ export const TutorView: React.FC<TutorViewProps> = ({
     }
 
     const accepted: PendingAttachment[] = [];
-    for (const file of incoming.slice(0, remainingSlots)) {
-      if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
-        setErrorMsg(`"${file.name}" is not a supported JPEG, PNG, WebP image, or PDF file.`);
+    const importedTextBlocks: string[] = [];
+    const warnings: string[] = [];
+
+    for (const file of incoming) {
+      const lowerName = file.name.toLowerCase();
+      const isTextLike =
+        file.type.startsWith('text/') ||
+        file.type === 'application/json' ||
+        /\.(txt|md|csv|json)$/.test(lowerName);
+      const isWordBinary =
+        /\.(doc|docx)$/.test(lowerName) ||
+        file.type === 'application/msword' ||
+        file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+      if (isWordBinary) {
+        warnings.push(
+          `"${file.name}" is a binary Word document (.doc/.docx). Please export it as PDF or paste its text into the chat box.`
+        );
         continue;
       }
+
+      if (isTextLike) {
+        try {
+          const rawText = (await file.text()).trim();
+          if (!rawText) {
+            warnings.push(`"${file.name}" is empty.`);
+            continue;
+          }
+          const capped = rawText.length > 6000 ? `${rawText.slice(0, 6000)}\n...(truncated)` : rawText;
+          importedTextBlocks.push(`[Attached ${file.name}]\n${capped}`);
+        } catch {
+          warnings.push(`Could not read text from "${file.name}".`);
+        }
+        continue;
+      }
+
+      if (accepted.length >= remainingSlots) {
+        warnings.push(`Only up to 6 image/PDF attachments fit per message. "${file.name}" was skipped.`);
+        continue;
+      }
+
+      if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+        warnings.push(
+          `"${file.name}" is not supported. Use JPEG, PNG, WebP, PDF, or text files (.txt, .md, .csv, .json).`
+        );
+        continue;
+      }
+
       try {
         const processed = await compressQuestionImageFile(file);
         accepted.push(processed);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : `Could not process "${file.name}".`);
+        warnings.push(err instanceof Error ? err.message : `Could not process "${file.name}".`);
       }
     }
 
+    if (importedTextBlocks.length > 0) {
+      setInput((prev) => [prev.trim(), ...importedTextBlocks].filter(Boolean).join('\n\n'));
+    }
     if (accepted.length > 0) {
       setAttachments((prev) => [...prev, ...accepted].slice(0, 6));
-      showTempNotice(
-        `Attached ${accepted.length} ${accepted.length === 1 ? 'question file' : 'question files'}. Type your doubt or tap Send.`
-      );
+    }
+    if (warnings.length > 0) {
+      setErrorMsg(warnings.join(' '));
+    }
+    if (accepted.length > 0 || importedTextBlocks.length > 0) {
+      const parts: string[] = [];
+      if (accepted.length > 0) {
+        parts.push(`${accepted.length} ${accepted.length === 1 ? 'image/PDF' : 'images/PDFs'}`);
+      }
+      if (importedTextBlocks.length > 0) {
+        parts.push(`${importedTextBlocks.length} text ${importedTextBlocks.length === 1 ? 'file' : 'files'} inserted into prompt`);
+      }
+      showTempNotice(`Ready: ${parts.join(' and ')}. Type your doubt or tap Send.`);
     }
   }, [attachments.length, showTempNotice]);
 
@@ -705,6 +816,8 @@ export const TutorView: React.FC<TutorViewProps> = ({
             mode,
             teachingStyle,
             agentRole,
+            explainLevel,
+            simpleEnglish,
             favoriteFilmIndustry: profile.favoriteFilmIndustry,
             favoriteMovieCharacter: profile.favoriteMovieCharacter,
             history: existingHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
@@ -1023,6 +1136,34 @@ export const TutorView: React.FC<TutorViewProps> = ({
     }
   };
 
+  const handleSaveReplyToMistake = async (questionText: string, explanationText: string) => {
+    if (!onCaptureMistake) return;
+    setErrorMsg(null);
+    try {
+      const nowMs = Date.now();
+      await onCaptureMistake({
+        id: `mv_tutor_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+        uid: profile.uid,
+        subject: subject || 'General Studies',
+        chapter: 'AI Study Companion',
+        source: 'studio_quiz',
+        errorCategory: 'conceptual',
+        questionPrompt: (questionText || 'AI Tutor doubt').slice(0, 500),
+        studentAnswer: 'Asked for clarification in AI Chat',
+        correctAnswer: explanationText.slice(0, 900),
+        explanation: 'Saved from AI Study Companion for focused revision.',
+        mistakeCount: 1,
+        clearedCount: 0,
+        status: 'active',
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+      });
+      showTempNotice('Saved to your Mistake Notebook for revision.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save to Mistake Notebook.');
+    }
+  };
+
   const allAskedQuestions = useMemo(() => {
     const map = new Map<string, AskedQuestionEntry>();
     for (const item of localAskedQuestions) {
@@ -1127,7 +1268,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
+        accept="image/jpeg,image/png,image/webp,application/pdf,text/plain,text/markdown,.txt,.md,.csv,.json,.doc,.docx"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -1152,67 +1293,105 @@ export const TutorView: React.FC<TutorViewProps> = ({
         }}
       />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-slate-950 border border-sky-400/45 flex items-center justify-center shrink-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/70 dark:border-slate-800/70">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 rounded-2xl bg-slate-950 border border-sky-400/40 flex items-center justify-center shrink-0">
             <ViggiMascot
               mood={sending ? 'sprint' : 'guiding'}
-              size={44}
+              size={38}
               talking={speakingMessageIdx !== null}
             />
           </div>
-          <div>
-            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
               {t.sections.tutorTitle} · Viggi AI
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              {t.sections.tutorDesc} ({t.classLabel} {profile.classLevel} · {profile.board} · {profile.preferredLanguage})
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+              {t.classLabel} {profile.classLevel} · {profile.board} · {profile.preferredLanguage}
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 relative">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setChatSettingsOpen((v) => !v)}
+              aria-expanded={chatSettingsOpen}
+              className={`min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                chatSettingsOpen || autoSpeakReplies || showPermissionsPanel
+                  ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-700 dark:text-indigo-200'
+                  : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Options</span>
+            </button>
+            {chatSettingsOpen && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl p-3 z-40 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (autoSpeakReplies) stopPlayback();
+                    setAutoSpeakReplies((v) => !v);
+                  }}
+                  className={`w-full min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                    autoSpeakReplies
+                      ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    {autoSpeakReplies ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                    Auto-Speak Replies
+                  </span>
+                  <span className="text-[11px] opacity-80">{autoSpeakReplies ? 'On' : 'Off'}</span>
+                </button>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Read-Aloud Voice
+                  </label>
+                  <select
+                    aria-label="Tutor read-aloud AI voice"
+                    value={tutorVoice}
+                    onChange={(e) => setTutorVoice(e.target.value as StudioVoiceId)}
+                    className="w-full min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    {STUDIO_AI_VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPermissionsPanel((p) => !p);
+                    setChatSettingsOpen(false);
+                  }}
+                  className="w-full min-h-[36px] flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                  Device Permissions
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => {
-              if (autoSpeakReplies) stopPlayback();
-              setAutoSpeakReplies((v) => !v);
-            }}
-            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
-              autoSpeakReplies
-                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
+            onClick={() => setIsFullscreenChat((f) => !f)}
+            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0 whitespace-nowrap"
           >
-            {autoSpeakReplies ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            <span>{autoSpeakReplies ? 'Viggi Voice: Auto' : 'Auto-Speak Viggi'}</span>
-          </button>
-          <select
-            aria-label="Tutor read-aloud AI voice"
-            value={tutorVoice}
-            onChange={(e) => setTutorVoice(e.target.value as StudioVoiceId)}
-            className="min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-          >
-            {STUDIO_AI_VOICES.map((v) => (
-              <option key={v.id} value={v.id}>
-                Voice: {v.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setShowPermissionsPanel((p) => !p)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-            Permissions
+            {isFullscreenChat ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{isFullscreenChat ? 'Exit Full' : 'Full Screen'}</span>
           </button>
           <button
             type="button"
             onClick={handleNewChat}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg ss-btn-primary text-xs font-semibold text-white cursor-pointer shrink-0"
+            className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl ss-btn-primary text-xs font-semibold text-white cursor-pointer shrink-0 whitespace-nowrap"
           >
             <MessageSquarePlus className="w-3.5 h-3.5" />
-            New Chat
+            <span>New Chat</span>
           </button>
         </div>
       </div>
@@ -1308,16 +1487,34 @@ export const TutorView: React.FC<TutorViewProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className={isFullscreenChat ? 'fixed inset-0 z-50 bg-slate-50 dark:bg-[#070B16] p-3 sm:p-5 flex flex-col' : 'grid grid-cols-1 lg:grid-cols-12 gap-5'}>
+        {isFullscreenChat && (
+          <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
+            <span className="font-display text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Bot className="w-4 h-4 text-indigo-500" /> Study Sphere AI Chat · Full Screen
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsFullscreenChat(false)}
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold cursor-pointer"
+            >
+              <Minimize2 className="w-3.5 h-3.5" /> Exit Full Screen
+            </button>
+          </div>
+        )}
         {/* Column 1: Past Chats History */}
         <aside
           className={`${
-            mobilePane === 'history' ? 'block' : 'hidden lg:block'
+            isFullscreenChat
+              ? 'hidden'
+              : mobilePane === 'history'
+                ? 'block'
+                : 'hidden lg:block'
           } lg:col-span-3 order-3 lg:order-1 ss-glass-panel rounded-2xl p-4 space-y-3`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Past Chats ({sessions.length})
+              Past Chats ({sessions.filter((s) => !chatMeta.hidden[s.id]).length})
             </div>
             <button
               type="button"
@@ -1330,32 +1527,169 @@ export const TutorView: React.FC<TutorViewProps> = ({
               <MessageSquarePlus className="w-3 h-3" /> New
             </button>
           </div>
-          <div className="space-y-1.5 max-h-[460px] overflow-y-auto">
-            {sessions.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4">Ask your first academic question or snap a question photo to start.</p>
-            ) : (
-              sessions.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSessionId(s.id);
-                    setErrorMsg(null);
-                    setMobilePane('chat');
-                  }}
-                  className={`w-full min-h-[44px] text-left rounded-lg px-3 py-2 text-xs transition-colors cursor-pointer ${
-                    activeSession?.id === s.id
-                      ? 'ss-btn-primary font-medium'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
-                  }`}
-                >
-                  <div className="truncate">{s.title}</div>
-                  <div className="text-[11px] opacity-75">
-                    {Math.max(1, Math.floor((s.messages?.length || 0) / 2))} Q&amp;A
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={chatSearchQuery}
+                onChange={(e) => setChatSearchQuery(e.target.value)}
+                placeholder="Search chats..."
+                className="w-full min-h-[34px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 pl-8 pr-2.5 text-xs"
+              />
+            </div>
+            <select
+              aria-label="Filter chats by subject"
+              value={chatSubjectFilter}
+              onChange={(e) => setChatSubjectFilter(e.target.value)}
+              className="w-full min-h-[32px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900 px-2 text-[11px]"
+            >
+              <option value="All">All Subjects</option>
+              {Array.from(new Set(sessions.map((s) => s.subject || 'General Studies'))).map((sub) => (
+                <option key={sub} value={sub}>
+                  {sub}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5 max-h-[420px] overflow-y-auto">
+            {(() => {
+              const q = chatSearchQuery.trim().toLowerCase();
+              const visible = sessions
+                .filter((s) => !chatMeta.hidden[s.id])
+                .filter((s) => chatSubjectFilter === 'All' || (s.subject || 'General Studies') === chatSubjectFilter)
+                .filter((s) => {
+                  if (!q) return true;
+                  const title = (chatMeta.titles[s.id] || s.title || '').toLowerCase();
+                  return (
+                    title.includes(q) ||
+                    (s.subject || '').toLowerCase().includes(q) ||
+                    (s.messages || []).some((m) => (m.text || '').toLowerCase().includes(q))
+                  );
+                })
+                .sort((a, b) => Number(Boolean(chatMeta.pinned[b.id])) - Number(Boolean(chatMeta.pinned[a.id])));
+
+              if (visible.length === 0) {
+                return <p className="text-xs text-slate-500 py-4">No matching conversations.</p>;
+              }
+
+              return visible.map((s) => {
+                const displayTitle = chatMeta.titles[s.id] || s.title;
+                const isPinned = Boolean(chatMeta.pinned[s.id]);
+                const isActive = activeSession?.id === s.id;
+                return (
+                  <div
+                    key={s.id}
+                    className={`rounded-lg px-2.5 py-2 text-xs transition-colors space-y-1.5 ${
+                      isActive
+                        ? 'bg-indigo-600/15 border border-indigo-500/40 text-slate-900 dark:text-white'
+                        : 'border border-transparent text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                    }`}
+                  >
+                    {renamingSessionId === s.id ? (
+                      <div className="flex items-center gap-1">
+                        <input
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          className="flex-1 min-w-0 rounded border border-indigo-500 bg-white dark:bg-slate-900 px-1.5 py-1 text-[11px]"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cleaned = renameDraft.trim();
+                            if (cleaned) {
+                              persistChatMeta({ ...chatMeta, titles: { ...chatMeta.titles, [s.id]: cleaned } });
+                            }
+                            setRenamingSessionId(null);
+                          }}
+                          className="p-1 text-emerald-500 cursor-pointer"
+                          aria-label="Save chat name"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSessionId(s.id);
+                          setErrorMsg(null);
+                          setMobilePane('chat');
+                        }}
+                        className="w-full text-left cursor-pointer"
+                      >
+                        <div className="truncate font-medium flex items-center gap-1">
+                          {isPinned && <Pin className="w-3 h-3 text-amber-500 shrink-0" />}
+                          <span className="truncate">{displayTitle}</span>
+                        </div>
+                        <div className="text-[10px] opacity-70">
+                          {s.subject || 'General'} · {Math.max(1, Math.floor((s.messages?.length || 0) / 2))} Q&amp;A
+                        </div>
+                      </button>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-0.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          persistChatMeta({
+                            ...chatMeta,
+                            pinned: { ...chatMeta.pinned, [s.id]: !isPinned },
+                          })
+                        }
+                        className={`inline-flex items-center gap-0.5 hover:text-amber-500 cursor-pointer ${isPinned ? 'text-amber-500 font-semibold' : 'opacity-70'}`}
+                      >
+                        <Pin className="w-2.5 h-2.5" /> {isPinned ? 'Unpin' : 'Pin'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingSessionId(s.id);
+                          setRenameDraft(displayTitle);
+                        }}
+                        className="inline-flex items-center gap-0.5 opacity-70 hover:opacity-100 hover:text-indigo-500 cursor-pointer"
+                      >
+                        <Pencil className="w-2.5 h-2.5" /> Rename
+                      </button>
+                      {confirmDeleteSessionId === s.id ? (
+                        <span className="inline-flex items-center gap-1.5 text-rose-500 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              persistChatMeta({
+                                ...chatMeta,
+                                hidden: { ...chatMeta.hidden, [s.id]: true },
+                              });
+                              if (activeSessionId === s.id) handleNewChat();
+                              setConfirmDeleteSessionId(null);
+                            }}
+                            className="underline cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSessionId(null)}
+                            className="text-slate-500 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteSessionId(s.id)}
+                          className="inline-flex items-center gap-0.5 opacity-70 hover:opacity-100 hover:text-rose-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-2.5 h-2.5" /> Hide
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </button>
-              ))
-            )}
+                );
+              });
+            })()}
           </div>
         </aside>
 
@@ -1374,8 +1708,12 @@ export const TutorView: React.FC<TutorViewProps> = ({
             }
           }}
           className={`${
-            mobilePane === 'chat' ? 'flex' : 'hidden lg:flex'
-          } lg:col-span-6 order-1 lg:order-2 ss-glass-panel rounded-2xl flex-col min-h-[380px] h-[60dvh] lg:h-auto lg:min-h-[560px] transition-colors ${
+            isFullscreenChat
+              ? 'flex flex-1 min-h-0'
+              : mobilePane === 'chat'
+                ? 'flex lg:col-span-6 order-1 lg:order-2 min-h-[380px] h-[60dvh] lg:h-auto lg:min-h-[560px]'
+                : 'hidden lg:flex lg:col-span-6 order-1 lg:order-2 min-h-[380px] h-[60dvh] lg:h-auto lg:min-h-[560px]'
+          } ss-glass-panel rounded-2xl flex-col transition-colors ${
             dragActive ? 'ring-2 ring-indigo-500 bg-indigo-500/5' : ''
           }`}
         >
@@ -1423,7 +1761,48 @@ export const TutorView: React.FC<TutorViewProps> = ({
               >
                 {teachingStyle === 'socratic' ? 'Socratic Mode Active' : 'Try Socratic Mode'}
               </button>
+
+              <select
+                aria-label="Explanation depth level"
+                value={explainLevel}
+                onChange={(e) => setExplainLevel(e.target.value as 'beginner' | 'standard' | 'advanced')}
+                className="min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                <option value="beginner">Depth: Beginner</option>
+                <option value="standard">Depth: Standard</option>
+                <option value="advanced">Depth: Advanced</option>
+              </select>
+
+              <label className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={simpleEnglish}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setSimpleEnglish(next);
+                    try {
+                      localStorage.setItem('ss_simple_english', next ? 'true' : 'false');
+                    } catch {
+                      // Ignore
+                    }
+                  }}
+                />
+                Simple English
+              </label>
             </div>
+
+            <VoiceReadAloudBar
+              text={
+                streamingReply ||
+                [...(activeSession?.messages || [])]
+                  .reverse()
+                  .find((m) => m.role === 'model')?.text ||
+                ''
+              }
+              defaultLanguage={profile.preferredLanguage}
+              onTranscript={(spoken) => setInput((prev) => (prev ? `${prev} ${spoken}` : spoken))}
+              compact
+            />
 
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap">
               <span
@@ -1541,8 +1920,68 @@ export const TutorView: React.FC<TutorViewProps> = ({
                           ))}
                         </div>
                       )}
+                      {m.role === 'user' && (
+                        <div className="mt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInput(m.text);
+                              showTempNotice('Message loaded into input — edit and resend.');
+                            }}
+                            className="inline-flex items-center gap-1 text-[10px] opacity-80 hover:opacity-100 cursor-pointer"
+                          >
+                            <Pencil className="w-2.5 h-2.5" /> Edit &amp; Resend
+                          </button>
+                        </div>
+                      )}
                       {m.role === 'model' && (
-                        <div className="mt-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-end gap-4">
+                        <div className="mt-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              try {
+                                void navigator.clipboard?.writeText(m.text);
+                                setCopiedMsgIdx(idx);
+                                window.setTimeout(() => setCopiedMsgIdx(null), 1600);
+                              } catch {
+                                // Ignore clipboard errors
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
+                          >
+                            {copiedMsgIdx === idx ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                            {copiedMsgIdx === idx ? 'Copied' : 'Copy'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const blob = new Blob([m.text], { type: 'text/markdown;charset=utf-8' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = `study-sphere-ai-reply-${idx + 1}.md`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" /> Download
+                          </button>
+                          {idx === (activeSession?.messages?.length || 0) - 1 && !sending && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const prevUser = [...(activeSession?.messages || [])]
+                                  .slice(0, idx)
+                                  .reverse()
+                                  .find((msg) => msg.role === 'user');
+                                if (prevUser?.text) void handleSend(prevUser.text);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" /> Regenerate
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleReadReplyAloud(m.text, idx)}
@@ -1565,6 +2004,21 @@ export const TutorView: React.FC<TutorViewProps> = ({
                           >
                             <BookmarkPlus className="w-3 h-3" /> Save to Notes
                           </button>
+                          {onCaptureMistake && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const prevUser = [...(activeSession?.messages || [])]
+                                  .slice(0, idx)
+                                  .reverse()
+                                  .find((msg) => msg.role === 'user');
+                                void handleSaveReplyToMistake(prevUser?.text || '', m.text);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                            >
+                              <AlertTriangle className="w-3 h-3" /> Mistake Notebook
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1703,6 +2157,16 @@ export const TutorView: React.FC<TutorViewProps> = ({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Honest URL Notice */}
+          {/https?:\/\/\S+/i.test(input) && (
+            <div className="mx-3 sm:mx-4 mb-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Note: Live webpage crawling is not enabled here. The AI sees the link text only — paste key text or upload a PDF/screenshot for exact answers.
+              </span>
             </div>
           )}
 

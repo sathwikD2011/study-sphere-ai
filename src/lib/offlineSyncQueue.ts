@@ -147,6 +147,49 @@ export async function clearPendingQueueForUser(uid: string): Promise<void> {
   notifySyncChange(uid);
 }
 
+export async function clearPreResetOfflineActions(uid: string): Promise<void> {
+  if (!uid) return;
+  const resetTypes = new Set<SyncActionType>([
+    'claim_xp_reward',
+    'save_chapter_progress',
+    'record_daily_streak',
+  ]);
+  memoryFallbackQueue = memoryFallbackQueue.filter(
+    (item) => !(item.uid === uid && resetTypes.has(item.type))
+  );
+  const db = await openOfflineDb();
+  if (db) {
+    try {
+      const tx = db.transaction(SYNC_STORE, 'readwrite');
+      const store = tx.objectStore(SYNC_STORE);
+      const idx = store.index('by_uid');
+      const items = (await reqPromise(idx.getAll(IDBKeyRange.only(uid)))) as QueuedSyncAction[];
+      for (const item of items) {
+        if (resetTypes.has(item.type)) {
+          store.delete(item.id);
+        } else if (item.type === 'update_user_profile' && item.payload && typeof item.payload === 'object') {
+          const patch = { ...(item.payload as Record<string, unknown>) };
+          delete patch.xp;
+          delete patch.weeklyXp;
+          delete patch.monthlyXp;
+          delete patch.level;
+          delete patch.sphereCoins;
+          delete patch.lifetimeCoinsEarned;
+          delete patch.streakDays;
+          delete patch.lastStudyDate;
+          store.put({ ...item, payload: patch });
+        }
+      }
+      await txDone(tx);
+    } catch {
+      // Ignore IDB delete failure
+    } finally {
+      db.close();
+    }
+  }
+  notifySyncChange(uid);
+}
+
 type SyncListener = (uid: string) => void;
 
 const listeners = new Set<SyncListener>();

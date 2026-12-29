@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { DEMO_WALKTHROUGH_LESSON } from '../data/demoWalkthroughVideo';
 import { LANGUAGE_OPTIONS } from '../data/verifiedSyllabi';
-import { postAiJson } from '../lib/aiClient';
 import {
   STUDIO_AI_VOICES,
   STUDIO_SPEECH_LANG_MAP,
@@ -208,27 +207,10 @@ export const DemoGuideVideoCard: React.FC<DemoGuideVideoCardProps> = ({
       setStatusText('Loaded English AI Walkthrough Guide — tap Play AI Guide.');
       return;
     }
-    setLoadingLang(true);
-    setStatusText(`Generating AI App Guide in ${nextLang}...`);
-    try {
-      const translated = await postAiJson<VideoLesson>('/api/ai/video-lesson', {
-        subject: 'Study Sphere App Guide',
-        chapter: 'How to Use Study Sphere Demo Class',
-        concept:
-          'Step-by-step guide to using Study Sphere: Home Dashboard, Daily 20-Question Quizzes, Handwritten Photo Grading, AI Doubt Tutor, Animated Videos, Friends Section Chat, and Sign In button at the top bar.',
-        classLevel,
-        board,
-        language: nextLang,
-      });
-      setLesson(translated);
-      setSceneIdx(0);
-      setStatusText(`Ready in ${nextLang} — tap Play AI Guide to listen!`);
-    } catch {
-      setLesson(DEMO_WALKTHROUGH_LESSON);
-      setStatusText(`Using guided captions — tap Play AI Guide for ${nextLang} voice narration.`);
-    } finally {
-      setLoadingLang(false);
-    }
+    setLoadingLang(false);
+    setLesson(DEMO_WALKTHROUGH_LESSON);
+    setSceneIdx(0);
+    setStatusText(`Guided tour ready in ${nextLang} — tap Play AI Guide for voice narration (AI video generation has been replaced by the Interactive Learning Studio).`);
   };
 
   return (

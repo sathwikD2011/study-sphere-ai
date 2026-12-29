@@ -23,12 +23,15 @@ const SIGNING_SECRET =
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const LEDGER_FILE = path.join(DATA_DIR, 'gaming-ledger.json');
 
+const CURRENT_XP_RESET_EPOCH = '2026-12-season7-zero-all';
+
 interface UserLedgerState {
   uid: string;
   coins: number;
   lifetimeCoinsEarned: number;
   xp: number;
   level: number;
+  xpResetEpoch?: string;
   claimedKeys: string[];
   unlockedItemIds: string[];
   transactions: CoinTransaction[];
@@ -162,44 +165,44 @@ function saveStore(): void {
   }
 }
 
-function getOrCreateUser(uid: string, seedXp = 0): UserLedgerState {
+function resetUserForEpoch(user: UserLedgerState): boolean {
+  if (user.xpResetEpoch === CURRENT_XP_RESET_EPOCH) return false;
+  user.xp = 0;
+  user.level = 1;
+  user.coins = 0;
+  user.lifetimeCoinsEarned = 0;
+  user.xpResetEpoch = CURRENT_XP_RESET_EPOCH;
+  user.claimedKeys = [];
+  user.transactions = [];
+  return true;
+}
+
+function getOrCreateUser(uid: string, _seedXp = 0): { user: UserLedgerState; justReset: boolean } {
   const cleanUid = cleanText(uid, 128);
   const existing = storeCache.users[cleanUid];
   if (existing) {
-    return existing;
+    const justReset = resetUserForEpoch(existing);
+    if (justReset) saveStore();
+    return { user: existing, justReset };
   }
-  const safeSeedXp = Math.max(0, Math.min(50_000, Math.floor(seedXp || 0)));
   const isDemo = cleanUid.startsWith('demo-');
-  const starterCoins = isDemo ? 160 : safeSeedXp > 0 ? Math.min(200, Math.floor(safeSeedXp / 3)) : 50;
-  const now = Date.now();
-  const initialTx: CoinTransaction[] = [
-    {
-      id: `tx_welcome_${now}`,
-      uid: cleanUid,
-      delta: starterCoins,
-      balanceAfter: starterCoins,
-      reason: isDemo ? 'Demo Classroom Starter Coin Balance' : 'Study Sphere Welcome Scholar Bonus',
-      kind: 'earn',
-      claimKey: `welcome_${cleanUid}`,
-      createdAtMs: now - 3600_000,
-    },
-  ];
   const created: UserLedgerState = {
     uid: cleanUid,
-    coins: starterCoins,
-    lifetimeCoinsEarned: starterCoins,
-    xp: safeSeedXp,
-    level: Math.floor(safeSeedXp / 100) + 1,
-    claimedKeys: [`welcome_${cleanUid}`],
+    coins: 0,
+    lifetimeCoinsEarned: 0,
+    xp: 0,
+    level: 1,
+    xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+    claimedKeys: [],
     unlockedItemIds: isDemo ? ['acc_headphones', 'bg_nebula_glow'] : [],
-    transactions: initialTx,
+    transactions: [],
     completedStageIds: isDemo ? ['maths_stage_1'] : [],
     certificateIds: [],
     squadId: isDemo ? 'squad_newton_novas' : undefined,
   };
   storeCache.users[cleanUid] = created;
   saveStore();
-  return created;
+  return { user: created, justReset: false };
 }
 
 // =========================================================================
@@ -309,11 +312,11 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
       res.status(400).json({ error: 'Student uid is required.' });
       return;
     }
-    const seedXp = Number(req.query.seedXp || 0);
-    const user = getOrCreateUser(uid, seedXp);
-    if (Number.isFinite(seedXp) && seedXp > user.xp && seedXp <= 50_000) {
-      user.xp = Math.floor(seedXp);
-      user.level = Math.floor(user.xp / 100) + 1;
+    // Server ledger is strictly authoritative for XP & coins.
+    // Never accept client seedXp query params (prevents stale tabs from resurrecting pre-reset XP).
+    const { user } = getOrCreateUser(uid, 0);
+    if (user.xpResetEpoch !== CURRENT_XP_RESET_EPOCH) {
+      resetUserForEpoch(user);
       saveStore();
     }
     const userCerts = user.certificateIds
@@ -325,6 +328,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
       lifetimeCoinsEarned: user.lifetimeCoinsEarned,
       xp: user.xp,
       level: user.level,
+      xpResetEpoch: user.xpResetEpoch || CURRENT_XP_RESET_EPOCH,
       claimedKeys: user.claimedKeys,
       unlockedItemIds: user.unlockedItemIds,
       transactions: user.transactions.slice(0, 60),
@@ -350,11 +354,10 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
       return;
     }
 
-    const user = getOrCreateUser(uid, seedXp);
-    if (Number.isFinite(seedXp) && seedXp > user.xp && seedXp <= 50_000) {
-      // Preserve higher existing profile XP safely when syncing accounts
-      user.xp = Math.floor(seedXp);
-      user.level = Math.floor(user.xp / 100) + 1;
+    const { user } = getOrCreateUser(uid, 0);
+    if (user.xpResetEpoch !== CURRENT_XP_RESET_EPOCH) {
+      resetUserForEpoch(user);
+      saveStore();
     }
 
     if (user.claimedKeys.includes(claimKey)) {
@@ -464,7 +467,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
       return;
     }
 
-    const user = getOrCreateUser(uid);
+    const { user } = getOrCreateUser(uid);
     if (user.unlockedItemIds.includes(item.id)) {
       res.status(409).json({ error: 'Item already unlocked in your wardrobe.', unlockedItemIds: user.unlockedItemIds });
       return;
@@ -749,7 +752,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
       const isWinner = r.winnerUid === uid || (r.players.length === 1 && player.correctCount >= 3);
       const xpEarned = isWinner ? 35 : 20;
       const coinsEarned = isWinner ? 30 : 15;
-      const user = getOrCreateUser(uid, seedXp);
+      const { user } = getOrCreateUser(uid, seedXp);
       if (r.rewardClaimedBy.includes(uid)) {
         res.json({
           awarded: false,
@@ -865,7 +868,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
     };
 
     storeCache.squads[squadId] = squad;
-    const user = getOrCreateUser(uid);
+    const { user } = getOrCreateUser(uid);
     user.squadId = squadId;
     saveStore();
     res.json({ squad });
@@ -897,7 +900,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
         joinedAtMs: Date.now(),
       });
     }
-    const user = getOrCreateUser(uid);
+    const { user } = getOrCreateUser(uid);
     user.squadId = squadId;
     saveStore();
     res.json({ squad });
@@ -910,7 +913,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
     const squad = storeCache.squads[squadId];
     if (squad && uid) {
       squad.members = squad.members.filter((m) => m.uid !== uid);
-      const user = getOrCreateUser(uid);
+      const { user } = getOrCreateUser(uid);
       if (user.squadId === squadId) user.squadId = undefined;
       saveStore();
     }
@@ -1010,7 +1013,7 @@ export function registerGamingAndRewardsRoutes(app: Express): void {
     };
 
     storeCache.certificates[certificateCode] = cert;
-    const user = getOrCreateUser(uid);
+    const { user } = getOrCreateUser(uid);
     if (!user.certificateIds.includes(id)) {
       user.certificateIds.push(id);
     }

@@ -11,44 +11,44 @@ export interface StudySphereRule {
 }
 
 export const DAILY_LONG_ANSWER_MINIMUM = 2;
-export const MISSED_LONG_ANSWER_XP_PENALTY = 10;
-export const MISSED_STREAK_XP_PENALTY = 15;
+export const MISSED_LONG_ANSWER_XP_PENALTY = 0;
+export const MISSED_STREAK_XP_PENALTY = 0;
 
 export const STUDY_SPHERE_RULES: StudySphereRule[] = [
   {
     id: 'daily-long-answers',
-    badge: '-10 XP if missed',
-    title: 'Practice at least 2 Long-Answer Questions every day',
+    badge: 'Optional',
+    title: 'Practice at your own pace — nothing is compulsory',
     description:
-      'Write and upload handwritten notebook solutions for at least 2 descriptive Long-Answer, Application, or Critical-Thinking questions every day before midnight.',
-    penaltyOrGoal: '2+ Handwritten Long Answers / Day · -10 XP',
-    tone: 'rose',
+      'There are no mandatory daily questions, forced study targets, or penalties for missing days. Practice long answers, quizzes, or reading whenever it fits your schedule.',
+    penaltyOrGoal: 'Self-Paced Learning · Zero Compulsory Targets',
+    tone: 'emerald',
   },
   {
     id: 'daily-streak',
-    badge: '-15 XP if missed',
-    title: 'Study daily to protect your streak',
+    badge: 'XP Protected',
+    title: 'Your earned XP is always safe',
     description:
-      'Complete any study goal, chapter revision, quiz, or exam each day. Missing 1 or more full days resets your streak to 0 and deducts 15 XP.',
-    penaltyOrGoal: 'Daily Activity · -15 XP on Streak Loss',
+      'Study reminders and streaks are completely optional motivational tools. Your earned XP points are never deducted if you take a break or miss a day.',
+    penaltyOrGoal: 'Zero XP Penalties · Break-Friendly',
     tone: 'amber',
   },
   {
     id: 'exam-focus-lock',
     badge: 'Focus Guard',
-    title: 'Stay inside Study Sphere during active exams',
+    title: 'Optional Focus Mode during timed mock exams',
     description:
-      'Switching tabs, minimizing the window, or opening another website during an active exam triggers warnings and auto-submits after 3 violations.',
-    penaltyOrGoal: 'No External Websites During Exams',
+      'During active timed exams, Focus Guard helps keep your practice realistic by reminding you to stay inside the exam screen until you submit.',
+    penaltyOrGoal: 'Distraction-Free Mock Testing',
     tone: 'indigo',
   },
   {
     id: 'equal-subject-95',
-    badge: '95%+ Goal',
-    title: 'Practice all subjects equally without lagging',
+    badge: 'Smart Goal',
+    title: 'Set personal goals across subjects when ready',
     description:
-      'Set your upcoming exam starting date and confirm your board/school syllabus so you balance all subjects and master weak concepts to score 95%+.',
-    penaltyOrGoal: 'All Subjects Balanced · 95%+ Target',
+      'Choose your own exam dates, weak chapters, and revision schedules freely whenever you want extra structure—no fixed daily routine required.',
+    penaltyOrGoal: 'Personal Choice · Board-Aligned',
     tone: 'emerald',
   },
 ];
@@ -271,22 +271,19 @@ export function computeMissedLongAnswerPenalty(
   }
 
   const currentXp = Math.max(0, Math.round(Number(profile.xp) || 0));
+  const currentWeekly = Math.max(0, Math.round(Number(profile.weeklyXp) || 0));
+  const currentMonthly = Math.max(0, Math.round(Number(profile.monthlyXp) || 0));
   const currentLevel = Math.max(1, Math.floor(currentXp / 100) + 1);
-  const levelFloorXp = (currentLevel - 1) * 100;
-  const newXp = Math.max(levelFloorXp, currentXp - MISSED_LONG_ANSWER_XP_PENALTY);
-  const penaltyXp = Math.max(0, currentXp - newXp);
-  const newWeeklyXp = Math.max(0, Math.round(Number(profile.weeklyXp) || 0) - penaltyXp);
-  const newMonthlyXp = Math.max(0, Math.round(Number(profile.monthlyXp) || 0) - penaltyXp);
-  const newLevel = Math.max(currentLevel, Math.floor(newXp / 100) + 1);
 
+  // Never decrease student XP points
   return {
-    shouldPenalize: true,
+    shouldPenalize: false,
     checkedDate: yesterday,
     completedYesterday,
-    penaltyXp,
-    newXp,
-    newWeeklyXp,
-    newMonthlyXp,
-    newLevel,
+    penaltyXp: 0,
+    newXp: currentXp,
+    newWeeklyXp: currentWeekly,
+    newMonthlyXp: currentMonthly,
+    newLevel: currentLevel,
   };
 }

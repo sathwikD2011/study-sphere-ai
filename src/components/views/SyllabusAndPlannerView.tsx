@@ -1038,7 +1038,7 @@ export const SyllabusView: React.FC<SyllabusViewProps> = ({
                                   }
                                   className="px-2.5 py-1.5 rounded-lg border border-indigo-500/40 text-xs font-medium text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/10 cursor-pointer"
                                 >
-                                  Explain with AI Video
+                                  Open Interactive Studio
                                 </button>
                                 <button
                                   type="button"

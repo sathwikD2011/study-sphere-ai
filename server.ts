@@ -11,6 +11,16 @@ import type { GenerateContentParameters, GenerateContentResponse } from '@google
 import { registerGamingAndRewardsRoutes } from './server/gamingEngine.ts';
 import { registerResearchStudioRoutes } from './server/researchStudio.ts';
 import { registerEcosystemRoutes } from './server/ecosystemRoutes.ts';
+import { registerComicsRoutes } from './server/comicsRoutes.ts';
+import { registerEmailAlertAndAuditRoutes } from './server/emailAlerts.ts';
+import { registerSchoolRegistryRoutes } from './server/schoolRegistry.ts';
+import { registerContentCentreRoutes } from './server/contentCentreRoutes.ts';
+import { registerLabverseRoutes } from './server/labverseRoutes.ts';
+import { registerUniversalEducationRoutes } from './server/universalEducationRoutes.ts';
+import { registerInnovationRoutes } from './server/innovationRoutes.ts';
+import { registerLearningIntelligenceRoutes } from './server/learningIntelligenceRoutes.ts';
+import { registerExamPrepRoutes } from './server/examPrepRoutes.ts';
+import { registerDiscoveryRoutes } from './server/discoveryRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -516,7 +526,31 @@ async function createServer() {
     }) as typeof res.json;
     next();
   });
-  app.use(express.json({ limit: '35mb' }));
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Permissions-Policy', 'geolocation=()');
+    next();
+  });
+  // Tight 1MB default body limit; preserve 35MB strictly for upload, vision, document, and comic endpoints
+  const smallJsonParser = express.json({ limit: '1mb' });
+  const uploadJsonParser = express.json({ limit: '35mb' });
+  const LARGE_UPLOAD_PREFIXES = [
+    '/api/ai/evaluate-sheet',
+    '/api/ai/grade-notebook-photo',
+    '/api/ai/tutor',
+    '/api/studio/extract-source',
+    '/api/ecosystem/whiteboard-analyze',
+    '/api/comics/',
+  ];
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (LARGE_UPLOAD_PREFIXES.some((prefix) => req.path.startsWith(prefix))) {
+      uploadJsonParser(req, res, next);
+      return;
+    }
+    smallJsonParser(req, res, next);
+  });
 
   type CacheEntry<T> = { expiresAt: number; payload: T };
   function getCached<T>(map: Map<string, CacheEntry<T>>, key: string): T | null {
@@ -724,17 +758,33 @@ async function createServer() {
       storyteller: 'ACTIVE AGENT — CONCEPT STORYTELLER: Teach through a memorable everyday story/dialogue while keeping every law, date, and equation strictly faithful to the curriculum.',
     };
 
+    const rawExplainLevel = cleanText(req.body?.explainLevel, 24);
+    const explainLevel = ['beginner', 'standard', 'advanced'].includes(rawExplainLevel)
+      ? rawExplainLevel
+      : 'standard';
+    const simpleEnglish = Boolean(req.body?.simpleEnglish);
+
     const systemInstruction = [
-      `You are "My AI Study Companion" inside Study Sphere for Class ${classLevel} (${board} board) students.`,
+      `You are "My AI Study Companion" — the Universal AI Teacher inside Study Sphere for Class ${classLevel} (${board} board) students.`,
       `Respond in ${language}. If ${language} is an Indian regional language (Hindi, Telugu, Tamil, Kannada, Marathi, Bengali, Gujarati, Malayalam, Punjabi, Odia), write natural, everyday words while keeping formulas clear.`,
+      `EXPLANATION DEPTH: ${explainLevel.toUpperCase()} (${
+        explainLevel === 'beginner'
+          ? 'start from absolute basics, avoid jargon until defined simply, use everyday real-life examples'
+          : explainLevel === 'advanced'
+            ? 'include deeper conceptual links, edge cases, derivations, and exam-level application insight'
+            : 'match standard board textbook expectations with clear logic and relatable real-life examples'
+      }).`,
+      simpleEnglish
+        ? `SIMPLE ENGLISH MODE: Rewrite difficult textbook phrasing into short, friendly, plain English sentences without losing factual accuracy.`
+        : '',
       `TYPO & SPELLING TOLERANCE (CRITICAL): Students often type fast with spelling mistakes, phonetic spellings, missing punctuation, or casual/broken phrasing (for example: "wat is fotoscinthesis", "qaudratik formulla", "newten third low", "pythogras theorm"). NEVER complain about, reject, or ask the student to retype due to spelling errors. Always understand what the student meant from context and answer directly, warmly, and clearly (quietly using the right spelling in your explanation).`,
-      `SAFETY & HONEST UNCERTAINTY: Keep all tone, analogies, and examples strictly age-appropriate for school learners (Classes 6–12). Never invent textbook page numbers, board weightages, or external citations you cannot verify from syllabus facts.`,
+      `AI QUALITY CONTROL & HONEST UNCERTAINTY: Double-check every mathematical calculation, unit conversion, formula, and scientific statement before replying. Keep all tone, analogies, and examples strictly age-appropriate for school learners (Classes 6–12). Never invent textbook page numbers, board weightages, fake paper years, or external citations you cannot verify. If a detail varies by textbook edition or is uncertain, say so plainly.`,
       teachingStyleInstruction[teachingStyle] || teachingStyleInstruction.adaptive,
       agentRoleInstruction[agentRole] || agentRoleInstruction.auto,
-      `Keep the explanation crisp, fast to read, and crystal clear (target ~120–220 words for normal doubts unless solving a multi-step photo question):`,
+      `Keep the explanation crisp, fast to read, and crystal clear (target ~120–240 words for normal doubts unless solving a multi-step photo/document question):`,
       `1. Start with a 1-sentence plain-language "Big Idea".`,
-      `2. Give short numbered steps (1., 2., 3.) using everyday words.`,
-      `3. If there is a formula or rule, include 1 short worked example step-by-step (or Socratic first step when Socratic mode is active).`,
+      `2. Give short numbered steps (1., 2., 3.) using everyday words and a relatable real-life example.`,
+      `3. If there is a formula or rule, include 1 short worked example verified step-by-step (or Socratic first step when Socratic mode is active).`,
       `4. Avoid messy nested LaTeX macros (\\text, \\left, \\right, \\displaystyle) and NEVER use formal logic symbols (∀, ∃, ∧, ∨, ¬, ⇒, ⇔, ∴, ∵). Keep math clean inside $...$ or $$...$$.`,
       favoriteMovieCharacter
         ? `PERSONALIZATION HOOK: This student enjoys ${favoriteFilmIndustry || 'popular cinema'} and admires "${favoriteMovieCharacter}". Keep explanations 100% syllabus-accurate, and optionally open with a brief upbeat encouraging line or relatable real-life analogy inspired by "${favoriteMovieCharacter}".`
@@ -743,7 +793,7 @@ async function createServer() {
         ? `5. UNIVERSAL HANDWRITING & ALL-FONTS RECOGNITION: Read and understand ALL handwriting styles (cursive, print, rushed/slanted notes, faint pencil/ink) AND all printed, typed, serif, sans-serif, monospace, or stylized fonts in the attached photo/file. Briefly restate the exact question read, then solve it step-by-step. Only note a part as unclear if genuinely blurred or cut off.`
         : `5. End with 1 short Quick Check Question written as a clear, complete sentence.`,
       attachmentParts.length > 0 ? `6. End with 1 short Quick Check Question.` : '',
-      `Subject context: ${subject === 'General Studies' ? 'Auto-detect from question/image' : subject}. Mode: ${mode}. Teaching Style: ${teachingStyle}. Agent: ${agentRole}.`,
+      `Subject context: ${subject === 'General Studies' ? 'Auto-detect from question/image' : subject}. Mode: ${mode}. Teaching Style: ${teachingStyle}. Level: ${explainLevel}. Agent: ${agentRole}.`,
       buildCurriculumGroundingNote(board, classLevel, subject),
     ]
       .filter(Boolean)
@@ -1876,254 +1926,18 @@ ${hasTypedAnswers ? `Student Typed Answers:\n${JSON.stringify(typedAnswers, null
 
   // Honest free-tier capability endpoint: Veo cinematic video API requires a paid billing key,
   // so Study Sphere powers animated character + creature lessons via the $0-free Studio HD + TTS pipeline.
+  // AI Video Generation Studio has been removed and replaced by Interactive Learning Studio.
   app.get('/api/ai/veo-status', (_req: Request, res: Response) => {
-    res.json({
-      freeStudioMode: true,
-      veoAvailableOnFreeTier: false,
-      engine: 'Studio HD Animated Character & Living Systems Engine + Gemini TTS',
-      reason: 'Veo video generation models require a separate paid billing key; Study Sphere uses the $0-free animated character stage and studio voice pipeline so all students keep unlimited free access.',
+    res.json({ available: false, removed: true, message: 'Replaced by Interactive Learning Studio.' });
+  });
+
+  app.post('/api/ai/video-lesson', (_req: Request, res: Response) => {
+    res.status(410).json({
+      error: 'AI Video Generation has been removed. Please use the Interactive Learning Studio for 3D models, simulations, and visual concept explanations.',
     });
   });
 
-  // 5. Learn with AI Videos (Interactive Storyboard + Animated Character Scenes + Narration Script)
-  app.post('/api/ai/video-lesson', aiRateLimiter, async (req: Request, res: Response) => {
-    const ai = getGeminiClient(45_000);
-    if (!ai) {
-      res.status(503).json({
-        error: 'Gemini API key is not configured. Add GEMINI_API_KEY in Settings > Secrets to generate AI video lessons.',
-      });
-      return;
-    }
-
-    const subject = cleanText(req.body?.subject, 64) || 'Science';
-    const rawChapter = cleanText(req.body?.chapter || req.body?.topic, 180);
-    const rawConcept = cleanText(req.body?.concept || req.body?.topic, 220);
-    const typedLesson = cleanText(req.body?.typedLesson, 220);
-
-    // Prevent stale default Optics values from overriding a typed Telugu/Hindi/English or other-subject lesson
-    const isStaleOpticsStr = (s: string) =>
-      /^(light\s*[—–-]\s*reflection and refraction|refraction and snell[’']?s law)$/i.test(s.trim());
-    const subjectLooksOptics = /\b(science|physics)\b/i.test(subject);
-
-    let chapter = rawChapter;
-    let concept = rawConcept;
-    if (!subjectLooksOptics) {
-      if (isStaleOpticsStr(concept) && rawChapter && !isStaleOpticsStr(rawChapter)) {
-        concept = rawChapter;
-      }
-      if (isStaleOpticsStr(chapter) && rawConcept && !isStaleOpticsStr(rawConcept)) {
-        chapter = rawConcept;
-      }
-    }
-    if (typedLesson) {
-      concept = typedLesson;
-      if (!chapter || (!subjectLooksOptics && isStaleOpticsStr(chapter))) {
-        chapter = typedLesson;
-      }
-    }
-    chapter = chapter || concept || 'Lesson Overview';
-    concept = concept || chapter;
-
-    const classLevel = cleanText(req.body?.classLevel, 16) || '10';
-    const board = cleanText(req.body?.board, 48) || 'CBSE';
-    const language = cleanText(req.body?.language, 32) || 'English';
-    const rawPreset = cleanText(req.body?.durationPreset, 12);
-    const durationPreset = (['1min', '2min', '3min', '5min'].includes(rawPreset)
-      ? rawPreset
-      : '2min') as '1min' | '2min' | '3min' | '5min';
-    const favoriteFilmIndustry = cleanText(req.body?.favoriteFilmIndustry, 40);
-    const favoriteMovieCharacter = cleanText(req.body?.favoriteMovieCharacter, 60);
-    const sourceContext = cleanText(req.body?.sourceContext, 6500);
-
-    const presetConfig: Record<
-      '1min' | '2min' | '3min' | '5min',
-      { scenes: number; secondsEach: string; label: string; depthNote: string }
-    > = {
-      '1min': {
-        scenes: 4,
-        secondsEach: '14–18',
-        label: '~1 min Quick Visual Brief',
-        depthNote: 'Keep each scene concise, punchy, and focused on core formula/concept clarity.',
-      },
-      '2min': {
-        scenes: 5,
-        secondsEach: '22–28',
-        label: '~2 min Balanced Lesson',
-        depthNote: 'Cover context, visual mechanism, step-by-step derivation/rule, real life, and mistake check.',
-      },
-      '3min': {
-        scenes: 6,
-        secondsEach: '28–34',
-        label: '~3 min Deep Walkthrough',
-        depthNote: 'Include an extra worked numerical or textual example scene before the recap.',
-      },
-      '5min': {
-        scenes: 8,
-        secondsEach: '34–40',
-        label: '~5 min Masterclass',
-        depthNote: 'Provide thorough step-by-step mastery with multiple examples, edge cases, and exam board tips.',
-      },
-    };
-    const preset = presetConfig[durationPreset];
-
-    const languageRule =
-      language.toLowerCase() === 'english'
-        ? 'Write all explanations, headings, narrationScript, diagramLabels, teachingSteps, and followUpQuestions in clear, simple English (preserving any original Telugu/Hindi poem lines or literary terms when teaching a regional-language lesson, explained clearly in English).'
-        : `CRITICAL LANGUAGE RULE: Write ALL student-facing JSON string fields ("title", "simpleSummary", "realLifeExample", every scene's "heading", "diagramLabels", "teachingSteps", "analogyNote", "narrationScript", "onScreenBullet", and every item in "followUpQuestions") in natural, everyday ${language} (using native ${language} script when ${language} is an Indian language like Hindi, Telugu, Tamil, Kannada, Marathi, Bengali, Gujarati, Malayalam, Punjabi, or Odia). Keep ONLY "visualType" ('wave' | 'orbit' | 'flow' | 'balance' | 'diagram'), "cameraShot" ('wide' | 'medium' | 'closeup' | 'orbit'), "actors", and math/chemical formulas in English identifiers/symbols.`;
-
-    const movieThemeNote = favoriteMovieCharacter
-      ? `OPTIONAL STUDY MOTIVATION HOOK: Keep ${favoriteMovieCharacter} strictly to at most ONE brief encouraging line in Scene 1 "analogyNote" — NEVER alter the real lesson topic, author, poem plot, characters, or factual content.`
-      : '';
-
-    const curriculumGrounding = buildCurriculumGroundingNote(board, classLevel, subject);
-    const sameTopicText = concept.toLowerCase() === chapter.toLowerCase();
-    const requestedLessonSpec = sameTopicText
-      ? `"${concept}"`
-      : `"${concept}" (Lesson / Chapter: "${chapter}")`;
-
-    const prompt = `STRICT TOPIC LOCK — NON-NEGOTIABLE:
-You MUST create this animated teaching video storyboard ONLY about the exact lesson requested by the student:
-- Subject: ${subject}
-- Exact Lesson / Chapter / Topic Typed: ${requestedLessonSpec}
-- Student Class & Board: Class ${classLevel} (${board})
-
-CRITICAL MULTILINGUAL LESSON ACCURACY RULES (ENGLISH / TELUGU / HINDI):
-1. NEVER drift to a different chapter, NEVER pick an unrelated syllabus topic, and NEVER invent a science/math topic if the student typed a Telugu, Hindi, or English prose/poem/grammar lesson.
-2. Whether the student typed the lesson in Telugu script (e.g. మాతృభూమి, ధన్యుడు, శతక మధురిమ, వెన్నెల), Hindi/Devanagari script (e.g. कबीर के दोहे, बड़े भाई साहब, ईदगाह, साखी), phonetic/Romanized spelling (e.g. "maathrubhumi", "dhanyudu", "kabir ke dohe", "bade bhai sahab"), or English (e.g. "A Letter to God", "Quadratic Equations", "Refraction"):
-   - Teach THAT EXACT named lesson, poem, story, grammar rule, or scientific/math concept.
-   - For language/literature lessons (Telugu, Hindi, English, Sanskrit), accurately cover the real poet/author, central theme, stanza/prose meaning, literary devices, and exam questions for THAT exact lesson title.
-   - If the student typed minor spelling typos, stay strictly anchored to the literal lesson title typed — NEVER guess an unrelated chapter.
-3. ${languageRule}
-${curriculumGrounding ? `${curriculumGrounding}\n` : ''}${movieThemeNote ? `${movieThemeNote}\n` : ''}
-Create a calm, crystal-clear lesson storyboard (${preset.label}) in ${language} teaching step by step:
-${preset.depthNote}
-
-SUBJECT-AUTHENTIC VISUAL & ANIMATED CHARACTER RULES:
-- Set "subjectDomain" strictly to one of: 'history' | 'mathematics' | 'physics' | 'chemistry' | 'biology' | 'geography' | 'language' | 'general'. (For Telugu, Hindi, or English lessons, set "subjectDomain" to 'language'.)
-- Set "durationPreset" strictly to "${durationPreset}".
-- Set "visualEnvironment" to a concise 5-10 word scene backdrop tailored strictly to the real lesson.
-- Include ${preset.scenes} sequential animated scenes (${preset.secondsEach} seconds each). For EVERY scene include:
-  * "actors": 1 to 2 character/creature tags from ['teacher', 'student', 'scientist', 'historical', 'creature', 'bird', 'fish', 'butterfly'] fitting the real lesson (use teacher+student/historical/bird in Language/Literature; creatures/animals/plants in Biology or nature poems; scientist+student in STEM).
-  * "characterAction": concise 4-8 word action relevant to THIS exact lesson.
-  * "cameraShot": strictly one of 'wide' | 'medium' | 'closeup' | 'orbit'.
-  * "settingBackdrop": short 3-6 word backdrop name matching THIS exact lesson.
-  * "visualType": strictly one of 'wave' | 'orbit' | 'flow' | 'balance' | 'diagram' with 3 crisp diagramLabels in ${language} directly taken from THIS lesson.
-
-CRITICAL CLARITY RULES FOR EVERY SCENE:
-- Provide "teachingSteps": 3 concise numbered points in ${language} directly teaching THIS exact lesson.
-- Provide "analogyNote": 1 short relevant memory hook grounded in THIS lesson in ${language}.
-- Write "narrationScript" in ${language} as 2 to 3 crisp, natural spoken sentences (under 45 words per scene) so playback stays smooth and fast.
-- Keep "onScreenBullet" under 12 words in ${language}.
-- NEVER use formal logic symbols (∀, ∃, ∧, ∨, ¬, ⇒, ⇔, ∴, ∵) or messy LaTeX (\\text, \\left, \\right). Write plain words and clean math inside $...$.
-Also include 3 follow-up conceptual check questions directly testing THIS exact lesson in ${language} (complete sentences, 4 clean options without "A)" prefixes, and a 1-sentence explanation in ${language}).`;
-
-    const sourceContextBlock = sourceContext
-      ? `\nGROUNDED CHAPTER & NOTEBOOK SOURCES (USE AS PRIMARY SOURCE OF TRUTH — DO NOT INVENT UNSUPPORTED FACTS):\n${sourceContext}\n`
-      : '';
-    const promptWithSources = sourceContextBlock ? `${prompt}\n${sourceContextBlock}` : prompt;
-
-    const aiEngine = resolveAiEngine(req.body?.aiEngine);
-    const sourceDigest = sourceContext ? `_${sourceContext.length}_${sourceContext.slice(0, 48)}` : '';
-    const videoCacheKey = `v6|${board}|${classLevel}|${language}|${durationPreset}|${subject}|${chapter}|${concept}|${favoriteMovieCharacter}${sourceDigest}`.toLowerCase();
-    const cachedVideo = getCached(videoLessonCache, videoCacheKey);
-    if (cachedVideo) {
-      res.json(cachedVideo);
-      return;
-    }
-
-    try {
-      const response = await generateContentResilient(
-        ai,
-        {
-          model: PRIMARY_TEXT_MODEL,
-          contents: promptWithSources,
-          config: {
-            systemInstruction:
-              language.toLowerCase() === 'english'
-                ? `You are an expert school teacher creating subject-authentic video lesson storyboards. STRICTLY teach the exact lesson titled "${concept}" (${chapter}) in ${subject} — never substitute a different lesson or unrelated topic.`
-                : `You are a native ${language}-speaking school teacher. STRICTLY teach the exact lesson titled "${concept}" (${chapter}) in ${subject} — never substitute another lesson. Every title, heading, teaching step, diagram label, spoken narrationScript, analogy, and quiz question MUST be written in ${language} (using native script for Indian languages).`,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                durationLabel: { type: Type.STRING },
-                durationPreset: { type: Type.STRING },
-                simpleSummary: { type: Type.STRING },
-                realLifeExample: { type: Type.STRING },
-                subjectDomain: { type: Type.STRING },
-                visualEnvironment: { type: Type.STRING },
-                keyFigure: { type: Type.STRING },
-                isAiReconstruction: { type: Type.BOOLEAN },
-                movieThemeUsed: { type: Type.STRING },
-                visualElements: { type: Type.ARRAY, items: { type: Type.STRING } },
-                scenes: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      sceneNumber: { type: Type.INTEGER },
-                      heading: { type: Type.STRING },
-                      durationSeconds: { type: Type.INTEGER },
-                      visualType: { type: Type.STRING },
-                      keyEquationOrRule: { type: Type.STRING },
-                      diagramLabels: { type: Type.ARRAY, items: { type: Type.STRING } },
-                      teachingSteps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                      analogyNote: { type: Type.STRING },
-                      actors: { type: Type.ARRAY, items: { type: Type.STRING } },
-                      characterAction: { type: Type.STRING },
-                      cameraShot: { type: Type.STRING },
-                      settingBackdrop: { type: Type.STRING },
-                      narrationScript: { type: Type.STRING },
-                      onScreenBullet: { type: Type.STRING },
-                    },
-                    required: [
-                      'sceneNumber',
-                      'heading',
-                      'durationSeconds',
-                      'visualType',
-                      'diagramLabels',
-                      'teachingSteps',
-                      'analogyNote',
-                      'actors',
-                      'characterAction',
-                      'cameraShot',
-                      'narrationScript',
-                      'onScreenBullet',
-                    ],
-                  },
-                },
-                followUpQuestions: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      question: { type: Type.STRING },
-                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                      correctAnswer: { type: Type.STRING },
-                      explanation: { type: Type.STRING },
-                    },
-                    required: ['question', 'options', 'correctAnswer', 'explanation'],
-                  },
-                },
-              },
-              required: ['title', 'durationLabel', 'simpleSummary', 'realLifeExample', 'subjectDomain', 'visualEnvironment', 'scenes', 'followUpQuestions'],
-            },
-          },
-        },
-        true,
-        durationPreset === '5min' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
-        aiEngine,
-        { primary: 28_000, fallback: 34_000 }
-      );
-      const parsed = extractJsonObject<Record<string, unknown>>(response.text);
-      setCached(videoLessonCache, videoCacheKey, parsed, 30 * 60_000, 40);
-      res.json(parsed);
-    } catch (err) {
-      handleGeminiError(err, res, 'Could not generate AI video storyboard.');
-    }
-  });
-
+  // Helper: ensure Gemini TTS raw PCM output has a valid 44-byte RIFF/WAVE header so browsers play crisp studio audio
   // Helper: ensure Gemini TTS raw PCM output has a valid 44-byte RIFF/WAVE header so browsers play crisp studio audio
   const ensurePlayableAudioPayload = (
     base64Audio: string,
@@ -3676,20 +3490,70 @@ Questions should be short, natural to ask aloud, and test conceptual "why / how 
     cleanText,
     resolveAiEngine,
   });
+  registerComicsRoutes(app, {
+    getGeminiClient,
+    getTtsClient,
+    generateContentResilient,
+    extractJsonObject,
+    handleGeminiError,
+    aiRateLimiter,
+    cleanText,
+    resolveAiEngine,
+  });
+  registerEmailAlertAndAuditRoutes(app);
+  registerSchoolRegistryRoutes(app);
+  registerContentCentreRoutes(app, aiRateLimiter);
+  registerLabverseRoutes(app, aiRateLimiter);
+  registerUniversalEducationRoutes(app, aiRateLimiter);
+  registerInnovationRoutes(app, aiRateLimiter);
+  registerLearningIntelligenceRoutes(app, aiRateLimiter);
+  registerExamPrepRoutes(app, aiRateLimiter);
+  registerDiscoveryRoutes(app, aiRateLimiter);
 
   // Vite middleware in dev / static files in production
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.json')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build output not found. Run npm run build.');
       }
     });
   } else {
+    const cleanupSwScript = [
+      "self.addEventListener('install', () => { self.skipWaiting(); });",
+      "self.addEventListener('activate', (event) => {",
+      '  event.waitUntil(',
+      '    caches.keys()',
+      '      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))',
+      '      .then(() => self.registration.unregister())',
+      '      .catch(() => undefined)',
+      '  );',
+      '});',
+    ].join('\n');
+    app.get(['/sw.js', '/dev-sw.js'], (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Service-Worker-Allowed', '/');
+      res.send(cleanupSwScript);
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {

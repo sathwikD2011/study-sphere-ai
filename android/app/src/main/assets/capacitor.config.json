@@ -1,0 +1,45 @@
+{
+	"appId": "com.studysphere.app",
+	"appName": "Study Sphere",
+	"webDir": "dist",
+	"backgroundColor": "#070B16",
+	"server": {
+		"url": "https://ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app",
+		"androidScheme": "https",
+		"cleartext": false,
+		"allowNavigation": [
+			"ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app",
+			"ais-dev-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app",
+			"*.firebaseapp.com",
+			"*.googleapis.com",
+			"accounts.google.com"
+		]
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false,
+		"backgroundColor": "#070B16"
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 1200,
+			"launchAutoHide": true,
+			"backgroundColor": "#070B16",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false,
+			"splashFullScreen": false,
+			"splashImmersive": false
+		},
+		"StatusBar": {
+			"style": "DARK",
+			"backgroundColor": "#0B1120",
+			"overlaysWebView": false
+		},
+		"Keyboard": {
+			"resize": "body",
+			"resizeOnFullScreen": true
+		}
+	}
+}

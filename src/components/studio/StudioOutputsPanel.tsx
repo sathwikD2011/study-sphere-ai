@@ -414,34 +414,8 @@ export const StudioOutputsPanel: React.FC<StudioOutputsPanelProps> = ({
   };
 
   const handleGenerateVideoExplainer = async () => {
-    setBusyAction('video_explainer');
-    setErrorMsg(null);
-    setVideoPlaying(false);
-    setVideoSceneIdx(0);
-    setVideoQuizAnswers({});
-    try {
-      const sourceDigest = sourcesPayload
-        .map((s) => `[${s.origin} - ${s.title}]\n${s.textContent.slice(0, 1200)}`)
-        .join('\n\n')
-        .slice(0, 6200);
-
-      const data = await postAiJson<VideoLesson>('/api/ai/video-lesson', {
-        board: notebook.board,
-        classLevel: notebook.classLevel,
-        subject: notebook.subject,
-        chapter: notebook.chapterTitle,
-        concept: notebook.topics.map((t) => t.title).slice(0, 3).join(', ') || notebook.chapterTitle,
-        language: profile.preferredLanguage,
-        durationPreset: videoDurationPreset,
-        sourceContext: sourceDigest,
-      });
-      setVideoLesson(data);
-      notify('Animated Video Explainer ready! Press Play Scene with Voice or Export WebM.');
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : 'Unable to generate Video Explainer.');
-    } finally {
-      setBusyAction(null);
-    }
+    setBusyAction(null);
+    setErrorMsg('AI Video Generation has been removed. Please use the Interactive Learning Studio for 3D models, simulations, and visual concept demonstrations.');
   };
 
   const handleExportVideoWebM = async () => {

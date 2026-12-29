@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   BookOpenCheck,
+  Bot,
   Calendar,
   CheckCircle2,
   ClipboardCheck,
@@ -12,10 +13,13 @@ import {
   Coins,
   Compass,
   FileCheck2,
+  FileText,
   Flame,
   Gamepad2,
   GraduationCap,
+  Library,
   Lightbulb,
+  PenTool,
   Shield,
   SlidersHorizontal,
   Sparkles,
@@ -25,7 +29,10 @@ import {
   Trophy,
   Users,
   Zap,
+  FlaskConical,
+  BookOpen,
 } from 'lucide-react';
+import { MetricTile, SectionHeading, SurfaceCard, WorkspaceTabs } from '../ui/DesignSystem';
 import { getScholarRank } from '../../data/arenaQuests';
 import { computeDailyMissionsStatus, getLocalDateKey, getProfileThemeMeta } from '../../data/gamingRewards';
 import type { RewardsTabId } from './RewardsHubView';
@@ -136,6 +143,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onClaimQuestXp,
 }) => {
   const t = getTranslations(profile.preferredLanguage);
+  const [dashTab, setDashTab] = useState<'overview' | 'analytics' | 'exams_plan' | 'rewards_labs'>('overview');
   const rank = getScholarRank(profile.level);
   const xpIntoLevel = profile.xp % 100;
   const allChapters = syllabi.flatMap((s) =>
@@ -394,161 +402,389 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const activeProfileTheme = getProfileThemeMeta(profile.profileTheme);
 
   return (
-    <div className="space-y-8">
-      {/* Hero Banner */}
+    <div className="space-y-6 sm:space-y-7">
+      {/* Welcome Banner — Calm, Spacious, Single Focal Action */}
       <section
         className={`ss-glass-panel rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch ${
           activeProfileTheme ? activeProfileTheme.panelClasses : ''
         }`}
       >
-        <div className="lg:col-span-8 p-4 sm:p-8 flex flex-col justify-between gap-5 sm:gap-6">
+        <div className="lg:col-span-8 p-5 sm:p-8 flex flex-col justify-between gap-6">
           <div className="space-y-2">
-            <div className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+            <p className="text-xs font-medium text-indigo-600 dark:text-indigo-300">
               {t.classLabel} {profile.classLevel} · {profile.board} · {t.sectionLabel} {profile.section || 'A'} · {profile.academicYear}
               {isDemoMode ? ` · ${t.demoModeLabel}` : ''}
-              {activeProfileTheme ? ` · ${activeProfileTheme.label}` : ''}
-            </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
               {t.welcomeBack}, {profile.displayName}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
-              <span className="font-semibold text-amber-600 dark:text-amber-300">“Aim Full, Get Full”</span> · {t.tagline} · {dailyRecommendations.length * 2} chapters across {profile.subjects.length} subjects.
+            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
+              Pick up where you left off across {profile.subjects.length} subjects at your own pace — no forced daily rules or penalties.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => onNavigate('arena')}
-              className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl ss-btn-primary px-4 py-2.5 text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => onNavigate('syllabus')}
+              className="min-h-[42px] inline-flex items-center gap-2 rounded-xl ss-btn-primary px-5 py-2.5 text-sm font-semibold cursor-pointer whitespace-nowrap"
             >
-              <Gamepad2 className="w-4 h-4" />
-              Competitive Arena
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onQuickStartDailyExam(
-                  dailyRecommendations[0]?.subject || profile.subjects[0] || 'Mathematics',
-                  dailyRecommendations[0]?.chapters || ['Real Numbers', 'Polynomials'],
-                  true
-                )
-              }
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-500 transition-colors cursor-pointer sm:whitespace-nowrap shrink-0"
-            >
-              <Zap className="w-4 h-4 shrink-0" />
-              <span>20-Q Quiz</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('exams')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl ss-glass-subtle ss-glass-interactive px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 cursor-pointer sm:whitespace-nowrap shrink-0"
-            >
-              <ClipboardCheck className="w-4 h-4 shrink-0" />
-              <span className="truncate">{t.dashboard.startTodaysExam}</span>
+              <span>Continue Learning</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => onNavigate('tutor')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl ss-glass-subtle ss-glass-interactive px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 cursor-pointer sm:whitespace-nowrap shrink-0"
+              className="min-h-[42px] inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/75 dark:bg-slate-900/60 px-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap transition-colors"
             >
-              <span className="truncate">{t.dashboard.askCompanion}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('revision')}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl ss-glass-subtle ss-glass-interactive px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200 cursor-pointer sm:whitespace-nowrap shrink-0"
-            >
-              <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="truncate">{t.dashboard.understandDontMemorise}</span>
+              <Bot className="w-4 h-4 text-indigo-500" />
+              <span>Ask AI Tutor</span>
             </button>
           </div>
         </div>
-        <div className="lg:col-span-4 min-h-[220px] relative bg-slate-950 border-t lg:border-t-0 lg:border-l border-slate-800/80">
+
+        <div className="lg:col-span-4 min-h-[190px] relative bg-slate-950 border-t lg:border-t-0 lg:border-l border-slate-800/70">
           <img
             src="/src/assets/images/futuristic_book_devices_emblem_1796733533362.jpg"
-            alt="Study Sphere open book and futuristic devices emblem"
+            alt="Study Sphere cosmic learning emblem"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#050814]/95 via-[#050814]/35 to-transparent flex items-end p-5">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#050814]/95 via-[#050814]/45 to-transparent flex items-end p-5">
             <div className="w-full space-y-2 text-xs text-slate-200">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-white">Lv.{profile.level} · {rank.title}</span>
-                <span className="tabular-nums text-sky-300 font-semibold">{xpIntoLevel}/100 XP</span>
+                <span className="font-semibold text-white">Level {profile.level} · {rank.title}</span>
+                <span className="tabular-nums text-sky-300 font-medium">{xpIntoLevel}/100 XP</span>
               </div>
-              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
                 <div
                   className="h-full ss-beam transition-all duration-300"
-                  style={{ width: `${Math.max(8, xpIntoLevel)}%` }}
+                  style={{ width: `${Math.max(4, xpIntoLevel)}%` }}
                 />
               </div>
               <div className="flex items-center justify-between gap-2 tabular-nums text-slate-300">
-                <span>{profile.xp} Total XP · {profile.streakDays}d streak</span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                  Aim Full, Get Full
-                </span>
+                <span>{profile.xp} Total XP</span>
+                <span>{syllabusPct}% syllabus complete</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Teacher & Parent Role Portal Quick-Launch Strip */}
-      {(profile.role === 'teacher' || profile.role === 'school_admin' || profile.role === 'parent' || isDemoMode) && (
-        <section className="ss-glass-panel rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
-              {profile.role === 'parent' ? (
-                <Shield className="w-5 h-5 text-emerald-500" />
-              ) : (
-                <GraduationCap className="w-5 h-5 text-indigo-500" />
-              )}
+      {/* Compact Quick Actions */}
+      <section aria-label="Quick Actions" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {(
+          [
+            { label: 'Ask AI', subtitle: 'Doubts & explanations', icon: Bot, target: 'tutor' as NavSectionId },
+            { label: 'Create Notes', subtitle: 'Personal Library & sheets', icon: FileText, target: 'notes' as NavSectionId },
+            { label: 'Generate Paper', subtitle: 'Mock exams & evaluation', icon: ClipboardCheck, target: 'exams' as NavSectionId },
+            { label: 'Open Studios', subtitle: 'Labs, 3D & Whiteboard', icon: PenTool, target: 'ecosystem' as NavSectionId },
+          ]
+        ).map(({ label, subtitle, icon: Icon, target }) => (
+          <SurfaceCard
+            key={label}
+            padded="sm"
+            interactive
+            onClick={() => onNavigate(target)}
+            className="flex items-center gap-3.5"
+          >
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+              <Icon className="w-5 h-5" />
             </div>
-            <div>
-              <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                {profile.role === 'teacher' || profile.role === 'school_admin'
-                  ? `Teacher Portal · Teaching Classes ${(profile.teachingClasses && profile.teachingClasses.length > 0 ? profile.teachingClasses : [profile.classLevel]).join(', ')}`
-                  : profile.role === 'parent'
-                  ? `Parent Child Progress · ${profile.linkedChildrenUids?.length || 0} Child Account Linked`
-                  : 'Teacher & Parent Progress Portals'}
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">{label}</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{subtitle}</div>
+            </div>
+          </SurfaceCard>
+        ))}
+      </section>
+
+      {/* Progressive Disclosure Navigation Tabs */}
+      <WorkspaceTabs
+        variant="underline"
+        ariaLabel="Dashboard workspace views"
+        activeId={dashTab}
+        onChange={setDashTab}
+        tabs={[
+          { id: 'overview', label: 'Overview' },
+          { id: 'analytics', label: 'Analytics & Mastery' },
+          { id: 'exams_plan', label: 'Exams & Plan' },
+          { id: 'rewards_labs', label: 'Rewards & Labs' },
+        ]}
+      />
+
+      {/* OVERVIEW TAB — Clean, Uncluttered, Balanced Hierarchy */}
+      {dashTab === 'overview' && (
+        <div className="space-y-6">
+          {/* Teacher & Parent Role Portal Strip (only shown when relevant) */}
+          {(profile.role === 'teacher' || profile.role === 'school_admin' || profile.role === 'parent' || isDemoMode) && (
+            <SurfaceCard padded="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                  {profile.role === 'parent' ? <Shield className="w-4 h-4" /> : <GraduationCap className="w-4 h-4" />}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    {profile.role === 'teacher' || profile.role === 'school_admin'
+                      ? `Teacher Portal · Classes ${(profile.teachingClasses && profile.teachingClasses.length > 0 ? profile.teachingClasses : [profile.classLevel]).join(', ')}`
+                      : profile.role === 'parent'
+                        ? `Parent Progress · ${profile.linkedChildrenUids?.length || 0} Child Linked`
+                        : 'Teacher & Parent Portals'}
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Track student mastery, review marks, and view class progress.
+                  </p>
+                </div>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {profile.role === 'teacher' || profile.role === 'school_admin'
-                  ? 'Select the classes you teach, view every student’s mastery & exam marks, approve requests, and grade papers.'
-                  : profile.role === 'parent'
-                  ? 'Track your linked child’s syllabus mastery, subject strengths, recent exam marks, and class announcements.'
-                  : 'Switch to Teacher Portal (multi-class student tracker) or Parent Progress (child mastery dashboard) in one tap.'}
-              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                {(profile.role === 'teacher' || profile.role === 'school_admin' || isDemoMode) && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRolePortal?.('teacher')}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg ss-btn-primary px-3.5 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Teacher Portal
+                  </button>
+                )}
+                {(profile.role === 'parent' || isDemoMode) && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRolePortal?.('parent')}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+                  >
+                    Parent Portal
+                  </button>
+                )}
+              </div>
+            </SurfaceCard>
+          )}
+
+          {/* 4-Column Key Metrics (replaces cramped 7-column strip) */}
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <MetricTile
+              label="Level & XP"
+              value={`Lv.${profile.level}`}
+              helper={`${profile.xp} total XP`}
+              icon={Sparkles}
+              onClick={() => setDashTab('analytics')}
+            />
+            <MetricTile
+              label="Syllabus Done"
+              value={`${syllabusPct}%`}
+              helper={`${completedCount} of ${allChapters.length} chapters`}
+              icon={BookOpenCheck}
+              onClick={() => onNavigate('syllabus')}
+            />
+            <MetricTile
+              label="Exams Completed"
+              value={evaluatedExams.length}
+              helper={evaluatedExams.length > 0 ? `${Math.round(evaluatedExams.reduce((s, e) => s + (e.percentage || 0), 0) / evaluatedExams.length)}% avg score` : 'Take your first test'}
+              icon={ClipboardCheck}
+              onClick={() => onNavigate('results')}
+            />
+            <MetricTile
+              label="Personal Library"
+              value={notes.length}
+              helper="Notes, sheets & papers"
+              icon={Library}
+              onClick={() => onNavigate('notes')}
+            />
+          </section>
+
+          {/* Balanced 2-Column Workspace Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left 7 cols: My Subjects */}
+            <SurfaceCard className="lg:col-span-7 space-y-4">
+              <SectionHeading
+                title="My Subjects"
+                subtitle={`${profile.board} · Class ${profile.classLevel} syllabus progress`}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('syllabus')}
+                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    View Syllabus
+                  </button>
+                }
+              />
+              {subjectGroupedStats.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400 py-4">
+                  No subjects loaded yet. Visit My Syllabus or Settings to configure your board and subjects.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-200/75 dark:divide-slate-800/75">
+                  {subjectGroupedStats.slice(0, 6).map((item) => (
+                    <button
+                      key={item.subject}
+                      type="button"
+                      onClick={() => onNavigate('syllabus')}
+                      className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:opacity-85 transition-opacity cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {item.subject}
+                          </span>
+                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                            {Math.round(item.syllabusPct)}% complete
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full ss-beam transition-all duration-300"
+                            style={{ width: `${Math.max(item.syllabusPct > 0 ? 4 : 0, Math.min(100, item.syllabusPct))}%` }}
+                          />
+                        </div>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </SurfaceCard>
+
+            {/* Right 5 cols: Examination Centre & Personal Library */}
+            <div className="lg:col-span-5 space-y-6">
+              <SurfaceCard className="space-y-4">
+                <SectionHeading
+                  title="Examination Centre"
+                  subtitle="Papers, mock tests & evaluation"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('exams')}
+                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Open
+                    </button>
+                  }
+                />
+                {recentResults.length === 0 ? (
+                  <div className="space-y-3">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Generate a question paper or practice a quick quiz whenever you feel ready.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('exams')}
+                      className="min-h-[38px] inline-flex items-center gap-2 rounded-xl ss-btn-primary px-4 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      <ClipboardCheck className="w-4 h-4" />
+                      Start an Exam
+                    </button>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200/75 dark:divide-slate-800/75">
+                    {recentResults.slice(0, 3).map((ex) => (
+                      <div key={ex.id} className="py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-slate-900 dark:text-white truncate">{ex.subject}</div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{ex.chapters.join(', ')}</div>
+                        </div>
+                        <div className="text-right tabular-nums shrink-0">
+                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                            {Math.round(ex.percentage ?? 0)}%
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {ex.provisionalMarks ?? 0}/{ex.totalMarks}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </SurfaceCard>
+
+              <SurfaceCard className="space-y-4">
+                <SectionHeading
+                  title="Personal Library"
+                  subtitle="Saved notes, sheets & summaries"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('notes')}
+                      className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Open Library
+                    </button>
+                  }
+                />
+                {notes.length === 0 ? (
+                  <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Save generated notes, mind maps, and study sheets from AI Assistant or Studios to organize them in folders.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-200/75 dark:divide-slate-800/75">
+                    {notes.slice(0, 3).map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => onNavigate('notes')}
+                        className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:opacity-80 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-slate-900 dark:text-white truncate">{n.title}</div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {n.subject} · {n.type}
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </SurfaceCard>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {(profile.role === 'teacher' || profile.role === 'school_admin' || isDemoMode) && (
-              <button
-                type="button"
-                onClick={() => onOpenRolePortal?.('teacher')}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-              >
-                <GraduationCap className="w-4 h-4" />
-                Teacher Portal
-              </button>
-            )}
-            {(profile.role === 'parent' || isDemoMode) && (
-              <button
-                type="button"
-                onClick={() => onOpenRolePortal?.('parent')}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-              >
-                <Shield className="w-4 h-4" />
-                Parent Progress
-              </button>
-            )}
-          </div>
-        </section>
+
+          {/* Recently Used Studios */}
+          <section className="space-y-3">
+            <SectionHeading
+              title="Study Studios"
+              subtitle="Launch dedicated workspaces for creative and practical learning"
+              action={
+                <button
+                  type="button"
+                  onClick={() => onNavigate('ecosystem')}
+                  className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  All Studios
+                </button>
+              }
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {(
+                [
+                  { title: 'Interactive Learning', desc: '3D models & virtual labs', icon: FlaskConical, target: 'videos' as NavSectionId },
+                  { title: 'Studio Ecosystem', desc: 'Slides, Mind Maps & Coding', icon: Compass, target: 'ecosystem' as NavSectionId },
+                  { title: 'Comics Studio', desc: 'Visual story lessons', icon: BookOpen, target: 'comics' as NavSectionId },
+                  { title: 'Practice Arena', desc: 'Optional quizzes & challenges', icon: Gamepad2, target: 'arena' as NavSectionId },
+                ]
+              ).map(({ title, desc, icon: Icon, target }) => (
+                <SurfaceCard
+                  key={title}
+                  padded="sm"
+                  interactive
+                  onClick={() => onNavigate(target)}
+                  className="space-y-2"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 flex items-center justify-center">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">{title}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{desc}</div>
+                  </div>
+                </SurfaceCard>
+              ))}
+            </div>
+          </section>
+        </div>
       )}
 
-      {/* Gaming & Rewards Quick Hub Strip */}
-      {(() => {
+      {/* Gaming & Rewards Quick Hub Strip (shown under Rewards & Labs tab) */}
+      {dashTab === 'rewards_labs' && (() => {
         const effectiveCoins = coinsBalance ?? profile.sphereCoins ?? 0;
         const dailySummary = computeDailyMissionsStatus({
           dateKey: getLocalDateKey(),
@@ -647,40 +883,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       })()}
 
       {/* Daily Mystery Treasure Chest */}
-      <DailyMysteryChest
-        todayStr={todayStr}
-        syllabi={syllabi}
-        claims={claims}
-        onClaimMysteryReward={onClaimQuestXp}
-        onOpenArenaHotSeat={() => onNavigate('arena')}
-      />
+      {dashTab === 'rewards_labs' && (
+        <DailyMysteryChest
+          todayStr={todayStr}
+          syllabi={syllabi}
+          claims={claims}
+          onClaimMysteryReward={onClaimQuestXp}
+          onOpenArenaHotSeat={() => onNavigate('arena')}
+        />
+      )}
 
       {/* Futuristic "Aim Full, Get Full" Live Telemetry & Rapid Subject Dock */}
+      {dashTab === 'exams_plan' && (
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="ss-glass-panel rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-slate-600 dark:text-slate-300">Daily Long-Answer Shield</span>
-              <span
-                className={`font-mono font-bold tabular-nums ${
-                  todayLongCount >= DAILY_LONG_ANSWER_MINIMUM
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-amber-600 dark:text-amber-400'
-                }`}
-              >
-                {Math.min(todayLongCount, DAILY_LONG_ANSWER_MINIMUM)}/{DAILY_LONG_ANSWER_MINIMUM} Done
+              <span className="font-semibold text-slate-600 dark:text-slate-300">Long-Answer Practice</span>
+              <span className="font-mono font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                {todayLongCount} Today · Optional
               </span>
             </div>
             <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
               <div
                 className="h-full rounded-full ss-beam transition-all duration-300"
-                style={{ width: `${Math.min(100, Math.round((todayLongCount / DAILY_LONG_ANSWER_MINIMUM) * 100))}%` }}
+                style={{ width: `${todayLongCount > 0 ? Math.min(100, Math.round((todayLongCount / DAILY_LONG_ANSWER_MINIMUM) * 100)) : 0}%` }}
               />
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-              {todayLongCount >= DAILY_LONG_ANSWER_MINIMUM
-                ? 'Today’s 2 long answers verified — -10 XP penalty avoided.'
-                : `Finish ${DAILY_LONG_ANSWER_MINIMUM - todayLongCount} more long answer${DAILY_LONG_ANSWER_MINIMUM - todayLongCount === 1 ? '' : 's'} today to protect +10 XP.`}
+              Optional descriptive practice whenever you want. No daily requirement and no XP penalties for missed days.
             </p>
           </div>
           <button
@@ -724,7 +955,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={() => onNavigate('videos')}
               className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl ss-glass-subtle ss-glass-interactive px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
             >
-              AI Videos
+              Interactive Studio
             </button>
             <button
               type="button"
@@ -778,8 +1009,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </div>
       </section>
+      )}
 
-      {isDemoMode && (
+      {dashTab === 'rewards_labs' && isDemoMode && (
         <DemoGuideVideoCard
           preferredLanguage={profile.preferredLanguage}
           classLevel={profile.classLevel}
@@ -789,13 +1021,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* Exam Dates, Syllabus & Countdown Reminders Strip */}
-      <ExamCountdownReminderStrip
-        upcomingExams={upcomingExams}
-        onOpenExamSetup={() => openPlannerTab('exams_reminders')}
-        onStartPractice={(subject, chapters) => onQuickStartDailyExam(subject, chapters, true)}
-      />
+      {dashTab === 'exams_plan' && (
+        <ExamCountdownReminderStrip
+          upcomingExams={upcomingExams}
+          onOpenExamSetup={() => openPlannerTab('exams_reminders')}
+          onStartPractice={(subject, chapters) => onQuickStartDailyExam(subject, chapters, true)}
+        />
+      )}
 
       {/* Main Feature: 95%+ Score Engine, Live Exam Countdown & Equal Subject Mastery */}
+      {dashTab === 'analytics' && (
       <section className="ss-glass-panel rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
           <div className="space-y-1">
@@ -1277,37 +1512,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </section>
+      )}
 
-      {/* Public Rules & Daily 2 Long-Answer Discipline Strip */}
-      <RulesBoardSection
-        todayLongCount={todayLongCount}
-        onStartLongAnswers={() => {
-          const prioritySub = mastery.mostUrgentSubject?.subject || syllabi[0]?.subject || profile.subjects[0] || 'Mathematics';
-          const priorityChs =
-            mastery.mostUrgentSubject?.nextPriorityChapters ||
-            dailyRecommendations.find((d) => d.subject === prioritySub)?.chapters ||
-            [];
-          if (onQuickStartLongAnswers) {
-            onQuickStartLongAnswers(prioritySub, priorityChs);
-          } else {
-            onQuickStartDailyExam(prioritySub, priorityChs, false);
-          }
-        }}
-      />
+      {/* Public Rules & Optional Practice Guide */}
+      {dashTab === 'exams_plan' && (
+        <RulesBoardSection
+          todayLongCount={todayLongCount}
+          onStartLongAnswers={() => {
+            const prioritySub = mastery.mostUrgentSubject?.subject || syllabi[0]?.subject || profile.subjects[0] || 'Mathematics';
+            const priorityChs =
+              mastery.mostUrgentSubject?.nextPriorityChapters ||
+              dailyRecommendations.find((d) => d.subject === prioritySub)?.chapters ||
+              [];
+            if (onQuickStartLongAnswers) {
+              onQuickStartLongAnswers(prioritySub, priorityChs);
+            } else {
+              onQuickStartDailyExam(prioritySub, priorityChs, false);
+            }
+          }}
+        />
+      )}
 
-      {/* Primary KPI Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3.5">
+      {/* Full Rankings & Analytics KPI Strip (4-column balanced grid) */}
+      {dashTab === 'analytics' && (
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="ss-glass-panel ss-glass-interactive rounded-xl p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Daily Long Answers</div>
-          <div
-            className={`text-2xl font-bold tabular-nums mt-1 ${
-              todayLongCount >= DAILY_LONG_ANSWER_MINIMUM
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
-            }`}
-          >
-            {todayLongCount}/{DAILY_LONG_ANSWER_MINIMUM}{' '}
-            <span className="text-[11px] font-medium opacity-80">(-10 XP guard)</span>
+          <div className="text-xs text-slate-500 dark:text-slate-400">Long Answers (Optional)</div>
+          <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
+            {todayLongCount}{' '}
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">today</span>
           </div>
         </div>
         <div className="ss-glass-panel ss-glass-interactive rounded-xl p-4">
@@ -1353,19 +1586,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </>
         )}
       </section>
+      )}
 
       {/* Interactive Concept Discovery Lab */}
-      <InteractiveConceptLab
-        todayStr={todayStr}
-        claims={claims}
-        onClaimQuestXp={onClaimQuestXp}
-        onAskTutorAboutConcept={onAskTutorAboutConcept}
-      />
+      {dashTab === 'rewards_labs' && (
+        <InteractiveConceptLab
+          todayStr={todayStr}
+          claims={claims}
+          onClaimQuestXp={onClaimQuestXp}
+          onAskTutorAboutConcept={onAskTutorAboutConcept}
+        />
+      )}
 
-      {/* Main Two-Column Grid */}
+      {/* Main Two-Column Grid — Split cleanly across Exams & Plan / Analytics & Mastery */}
+      {(dashTab === 'exams_plan' || dashTab === 'analytics') && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left 7 cols: Today's Daily Exams, Study Schedule & 7-Day Focus Bar Chart */}
-        <div className="lg:col-span-7 space-y-6">
+        {dashTab === 'exams_plan' && (
+        <div className="lg:col-span-12 space-y-6">
           <div className="ss-glass-panel rounded-2xl p-6">
             <div className="flex items-center justify-between gap-4 mb-4">
               <div>
@@ -1637,9 +1875,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
         </div>
+        )}
 
         {/* Right 5 cols: Streak Heatmap, Analytics, Multi-Metric Bar Data & Recent Results */}
-        <div className="lg:col-span-5 space-y-6">
+        {dashTab === 'analytics' && (
+        <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-6">
           {profile.themePreferences?.showStreakWidget !== false && (
             <StreakHeatmapCard
               streakDays={profile.streakDays}
@@ -1751,7 +1991,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
         </div>
+        )}
       </div>
+      )}
     </div>
   );
 };

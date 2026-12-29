@@ -945,6 +945,30 @@
     "/helpReports/{reportId}": {
       "schema": { "$ref": "#/entities/HelpMistakeReport" },
       "description": "User help requests and mistake reports readable by reporter or Owner and triaged exclusively by Owner."
+    },
+    "/users/{userId}/comicProjects/{bookId}": {
+      "schema": { "$ref": "#/entities/ComicBook" },
+      "description": "Owner-scoped multi-chapter AI comic books with metadata, pages, translations, branching nodes, learning bundles, and quality reports."
+    },
+    "/users/{userId}/comicUniverses/{universeId}": {
+      "schema": { "$ref": "#/entities/ComicUniverse" },
+      "description": "Owner-scoped reusable story universes with characters, visual traits, locations, rules, and timelines."
+    },
+    "/users/{userId}/comicCollection/{docId}": {
+      "schema": { "$ref": "#/entities/ComicCollectionState" },
+      "description": "Owner-scoped comic favorites, reading history, progress, and custom folders."
+    },
+    "/publishedComics/{publishedId}": {
+      "schema": { "$ref": "#/entities/PublishedComic" },
+      "description": "Submitted and teacher-reviewed educational comics for platform showcase."
+    },
+    "/comicChallenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/ComicChallenge" },
+      "description": "Monthly educational comic storytelling challenges and competitions."
+    },
+    "/comicChallenges/{challengeId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/ComicChallengeEntry" },
+      "description": "Student comic entries submitted to a specific challenge."
     }
   }
 }

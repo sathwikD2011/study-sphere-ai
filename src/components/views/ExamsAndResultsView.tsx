@@ -50,6 +50,7 @@ import { ExamAccuracyInfographic } from '../Charts';
 import { FormattedStudyText } from '../FormattedStudyText';
 import { NotebookPhotoGraderCard } from '../NotebookPhotoGraderCard';
 import { OralVivaLab } from '../OralVivaLab';
+import { PageHeader, WorkspaceTabs } from '../ui/DesignSystem';
 import type {
   ChapterProgress,
   ExamEvaluationReport,
@@ -486,7 +487,7 @@ export const DailyExamsView: React.FC<DailyExamsViewProps> = ({
         difficulty,
         totalMarks: computedMarks,
         durationMinutes: 20,
-        paperTitle: (data.paperTitle || `${selectedSubject} Daily Long-Answer Practice`).slice(0, 190),
+        paperTitle: (data.paperTitle || `${selectedSubject} Long-Answer Practice`).slice(0, 190),
         instructions: (data.instructions || 'Write clear, step-by-step detailed answers for each long-answer question.').slice(0, 900),
         questions: data.questions,
         studentAnswers: {},
@@ -515,7 +516,7 @@ export const DailyExamsView: React.FC<DailyExamsViewProps> = ({
         // Non-blocking
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to start daily long-answer practice.');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to start long-answer practice.');
     } finally {
       setGenerating(false);
     }
@@ -963,46 +964,38 @@ export const DailyExamsView: React.FC<DailyExamsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            {t.sections.examsTitle}
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {t.sections.examsDesc}
-          </p>
-        </div>
-        {!activeExam && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={generating}
-              onClick={() => void handleStartDailyLongAnswers()}
-              className={`min-h-[40px] inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-60 border ${
-                todayLongAnswerCount >= DAILY_LONG_ANSWER_MINIMUM
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-200 hover:bg-rose-500/25'
-              }`}
-            >
-              <ClipboardList className="w-4 h-4" />
-              {todayLongAnswerCount >= DAILY_LONG_ANSWER_MINIMUM
-                ? `Long Answers Today: ${todayLongAnswerCount}/${DAILY_LONG_ANSWER_MINIMUM} Done`
-                : `Practice 2 Long Answers (${todayLongAnswerCount}/${DAILY_LONG_ANSWER_MINIMUM} · -10 XP Guard)`}
-            </button>
-            <button
-              type="button"
-              disabled={generating}
-              onClick={() => void handleGeneratePaper(true)}
-              className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer shrink-0 disabled:opacity-60"
-            >
-              <Zap className="w-4 h-4" />
-              {generating && examMode === 'quiz20'
-                ? 'Generating 20-Question Quiz...'
-                : 'Conduct 20-Question Quiz Now'}
-            </button>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        title={t.sections.examsTitle}
+        description={t.sections.examsDesc}
+        actions={
+          !activeExam ? (
+            <>
+              <button
+                type="button"
+                disabled={generating}
+                onClick={() => void handleStartDailyLongAnswers()}
+                className="min-h-[38px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0 disabled:opacity-60 whitespace-nowrap"
+              >
+                <ClipboardList className="w-4 h-4 text-indigo-500" />
+                {todayLongAnswerCount > 0
+                  ? `Long Answers (${todayLongAnswerCount})`
+                  : 'Long Answers'}
+              </button>
+              <button
+                type="button"
+                disabled={generating}
+                onClick={() => void handleGeneratePaper(true)}
+                className="min-h-[38px] inline-flex items-center gap-2 rounded-xl ss-btn-primary px-4 py-2 text-xs font-semibold text-white cursor-pointer shrink-0 disabled:opacity-60 whitespace-nowrap"
+              >
+                <Zap className="w-4 h-4" />
+                {generating && examMode === 'quiz20'
+                  ? 'Generating Quiz...'
+                  : 'Quick 20-Q Quiz'}
+              </button>
+            </>
+          ) : undefined
+        }
+      />
 
       {errorMsg && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-300 flex items-center justify-between gap-3">
@@ -1023,34 +1016,17 @@ export const DailyExamsView: React.FC<DailyExamsViewProps> = ({
       )}
 
       {!activeExam ? (
-        <div className="space-y-5">
-          {/* Exam vs Oral Viva Mode Switcher */}
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setExamChannel('written_online')}
-              className={`min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                examChannel === 'written_online'
-                  ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              Written &amp; Online Exam Papers
-            </button>
-            <button
-              type="button"
-              onClick={() => setExamChannel('oral_viva')}
-              className={`min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                examChannel === 'oral_viva'
-                  ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <Mic className="w-3.5 h-3.5" />
-              Oral Viva &amp; Voice Exam Mode
-            </button>
-          </div>
+        <div className="space-y-6">
+          <WorkspaceTabs
+            variant="segmented"
+            ariaLabel="Examination workspace mode"
+            activeId={examChannel}
+            onChange={setExamChannel}
+            tabs={[
+              { id: 'written_online', label: 'Written & Online Exams', icon: ClipboardList },
+              { id: 'oral_viva', label: 'Oral Viva Lab', icon: Mic },
+            ]}
+          />
 
           {examChannel === 'oral_viva' ? (
             <OralVivaLab

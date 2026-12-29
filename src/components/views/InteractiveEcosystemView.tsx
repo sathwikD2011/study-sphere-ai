@@ -18,11 +18,13 @@ import {
   PenTool,
   Play,
   Printer,
+  Redo2,
   RotateCcw,
   Save,
   Sparkles,
   Square,
   Trash2,
+  Type,
   Undo2,
   Volume2,
   VolumeX,
@@ -97,7 +99,7 @@ interface InteractiveEcosystemViewProps {
 
 type EcosystemTab = 'whiteboard' | 'labs' | 'story' | 'career';
 type LabSubTab = 'stem' | 'projectile' | 'studio3d' | 'realworld';
-type DrawTool = 'pen' | 'highlighter' | 'eraser' | 'line' | 'rect' | 'circle';
+type DrawTool = 'pen' | 'highlighter' | 'eraser' | 'line' | 'rect' | 'circle' | 'text';
 type Shape3DKind = 'cube' | 'tetrahedron' | 'octahedron' | 'atom';
 
 const INTEREST_OPTIONS = [
@@ -150,9 +152,11 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const snapshotBeforeShapeRef = useRef<ImageData | null>(null);
   const historyStackRef = useRef<ImageData[]>([]);
+  const redoStackRef = useRef<ImageData[]>([]);
   const drawingRef = useRef(false);
   const startPtRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [tool, setTool] = useState<DrawTool>('pen');
+  const [textStamp, setTextStamp] = useState('E = mc²');
   const [brushColor, setBrushColor] = useState('#1e293b');
   const [brushSize, setBrushSize] = useState(3);
   const [showGrid, setShowGrid] = useState(true);
@@ -170,6 +174,7 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     historyStackRef.current = [ctx.getImageData(0, 0, canvas.width, canvas.height)];
+    redoStackRef.current = [];
   }, []);
 
   useEffect(() => {
@@ -195,7 +200,24 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = getCanvasPoint(e);
     startPtRef.current = pt;
+
+    if (tool === 'text') {
+      const stamp = textStamp.trim();
+      if (!stamp) return;
+      ctx.save();
+      ctx.fillStyle = brushColor;
+      ctx.font = `600 ${Math.max(18, brushSize * 5)}px system-ui, -apple-system, sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(stamp.slice(0, 80), pt.x, pt.y);
+      ctx.restore();
+      redoStackRef.current = [];
+      historyStackRef.current.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+      if (historyStackRef.current.length > 25) historyStackRef.current.shift();
+      return;
+    }
+
     drawingRef.current = true;
+    redoStackRef.current = [];
     snapshotBeforeShapeRef.current = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
     if (tool === 'pen' || tool === 'highlighter' || tool === 'eraser') {
@@ -275,9 +297,41 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx || historyStackRef.current.length <= 1) return;
-    historyStackRef.current.pop();
+    const popped = historyStackRef.current.pop();
+    if (popped) redoStackRef.current.push(popped);
     const prev = historyStackRef.current[historyStackRef.current.length - 1];
     if (prev) ctx.putImageData(prev, 0, 0);
+  };
+
+  const handleRedoWhiteboard = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx || redoStackRef.current.length === 0) return;
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    historyStackRef.current.push(next);
+    ctx.putImageData(next, 0, 0);
+  };
+
+  const handleSaveBoardSnapshotNote = async () => {
+    const content = [
+      `Whiteboard Subject: ${wbSubject}`,
+      wbPrompt.trim() ? `Question / Topic: ${wbPrompt.trim()}` : '',
+      wbFeedback
+        ? `AI Review Summary: ${wbFeedback.summary}\n${wbFeedback.correctedSolution || ''}`
+        : 'Tip: Use "Analyze with AI" on the right panel to attach full step-by-step feedback, or download the PNG drawing.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    await onSaveToNotes({
+      id: `wb_snap_${Date.now()}`,
+      uid: profile.uid,
+      title: `Whiteboard · ${wbSubject}${wbPrompt.trim() ? ` — ${wbPrompt.trim().slice(0, 40)}` : ''}`,
+      subject: wbSubject,
+      type: 'note',
+      content,
+    });
+    flashNotice('Whiteboard note saved to Personal Library.');
   };
 
   const handleDownloadWhiteboardPng = () => {
@@ -837,7 +891,7 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
       {/* =================================================================== */}
       {activeTab === 'whiteboard' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-          <div className="xl:col-span-8 ss-glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="xl:col-span-8 ss-glass-panel ss-surface-whiteboard rounded-2xl p-4 sm:p-5 space-y-4">
             {/* Drawing Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -848,6 +902,7 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
                     { id: 'line' as const, label: 'Line', icon: Minus },
                     { id: 'rect' as const, label: 'Box', icon: Square },
                     { id: 'circle' as const, label: 'Circle', icon: Circle },
+                    { id: 'text' as const, label: 'Text/Eq', icon: Type },
                     { id: 'eraser' as const, label: 'Eraser', icon: Eraser },
                   ]
                 ).map((item) => {
@@ -914,6 +969,20 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
                 </button>
                 <button
                   type="button"
+                  onClick={handleRedoWhiteboard}
+                  className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  <Redo2 className="w-3.5 h-3.5" /> Redo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveBoardSnapshotNote()}
+                  className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" /> Save Note
+                </button>
+                <button
+                  type="button"
                   onClick={handleDownloadWhiteboardPng}
                   className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
@@ -927,6 +996,30 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
                   <Trash2 className="w-3.5 h-3.5" /> Clear
                 </button>
               </div>
+              {tool === 'text' && (
+                <div className="w-full flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
+                    Tap board to stamp:
+                  </span>
+                  <input
+                    type="text"
+                    value={textStamp}
+                    onChange={(e) => setTextStamp(e.target.value)}
+                    placeholder="Type text or equation (e.g. x² + 2x + 1 = 0)"
+                    className="flex-1 min-w-[200px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs"
+                  />
+                  {['V = IR', 'F = ma', 'a² + b² = c²', 'Δ = b² − 4ac'].map((eq) => (
+                    <button
+                      key={eq}
+                      type="button"
+                      onClick={() => setTextStamp(eq)}
+                      className="rounded-md border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-[11px] font-mono hover:border-indigo-500 cursor-pointer"
+                    >
+                      {eq}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Canvas Stage */}
@@ -1069,7 +1162,7 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
       {/* TAB 2: INTERACTIVE LABS, 3D STUDIO & REAL-WORLD LOGIC SANDBOX       */}
       {/* =================================================================== */}
       {activeTab === 'labs' && (
-        <div className="space-y-5">
+        <div className="space-y-5 ss-surface-lab p-2 sm:p-3">
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -1719,7 +1812,7 @@ export const InteractiveEcosystemView: React.FC<InteractiveEcosystemViewProps> =
       {/* TAB 4: AI CAREER NAVIGATOR & ACADEMIC PORTFOLIO                     */}
       {/* =================================================================== */}
       {activeTab === 'career' && (
-        <div className="space-y-5">
+        <div className="space-y-5 ss-surface-career p-2 sm:p-3">
           {/* Verified Academic & Skill Portfolio Strip */}
           <div className="ss-glass-panel rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">

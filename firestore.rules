@@ -1324,6 +1324,74 @@ service cloud.firestore {
           ]);
         allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(notebookId) && (isOwner(userId) || isAdmin());
       }
+
+      match /comicProjects/{bookId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(bookId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isOwner(userId)
+          && incoming().uid == userId
+          && incoming().id == bookId
+          && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+          && incoming().pages is list && incoming().pages.size() <= 20
+          && incoming().shareVisibility in ['private', 'school', 'public_reviewed']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+          && incoming().pages is list && incoming().pages.size() <= 20
+          && incoming().shareVisibility in ['private', 'school', 'public_reviewed']
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(bookId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /comicUniverses/{universeId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(universeId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(universeId)
+          && isOwner(userId)
+          && incoming().uid == userId
+          && incoming().id == universeId
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 100
+          && incoming().characters is list && incoming().characters.size() <= 12
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(universeId)
+          && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 100
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(universeId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /comicCollection/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && docId == 'state' && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+        allow create, update: if isVerifiedUser()
+          && isValidId(userId)
+          && docId == 'state'
+          && isOwner(userId)
+          && incoming().uid == userId
+          && incoming().favoriteBookIds is list && incoming().favoriteBookIds.size() <= 100
+          && incoming().readingHistory is list && incoming().readingHistory.size() <= 50
+          && incoming().folders is list && incoming().folders.size() <= 30
+          && incoming().updatedAt == request.time;
+        allow delete: if isVerifiedUser() && isValidId(userId) && docId == 'state' && (isOwner(userId) || isAdmin());
+      }
     }
 
     match /publicProfiles/{userId} {
@@ -1721,6 +1789,82 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'ownerNotes', 'resolvedByUid', 'updatedAtMs', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    match /publishedComics/{publishedId} {
+      allow get: if isSignedIn()
+        && isValidId(publishedId)
+        && (
+          existing().status in ['approved', 'published']
+          || existing().authorUid == request.auth.uid
+          || isAdmin()
+          || ('schoolId' in existing() && existing().schoolId is string && isSchoolStaff(existing().schoolId))
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.status in ['approved', 'published']
+          || resource.data.authorUid == request.auth.uid
+          || isAdmin()
+          || ('schoolId' in resource.data && resource.data.schoolId is string && isSchoolStaff(resource.data.schoolId))
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(publishedId)
+        && incoming().id == publishedId
+        && incoming().authorUid == request.auth.uid
+        && incoming().status == 'pending_review'
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+        && incoming().previewJson is string && incoming().previewJson.size() <= 12000
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(publishedId)
+        && (
+          isAdmin()
+          || ('schoolId' in existing() && existing().schoolId is string && isSchoolStaff(existing().schoolId))
+        )
+        && incoming().authorUid == existing().authorUid
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['pending_review', 'approved', 'needs_revision', 'published']
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'teacherFeedback', 'reviewedBy', 'recognitionTags', 'updatedAtMs', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(publishedId) && (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    match /comicChallenges/{challengeId} {
+      allow get: if isSignedIn() && isValidId(challengeId);
+      allow list: if isSignedIn() && resource.data.status in ['active', 'judging', 'archived'];
+      allow create: if isVerifiedUser()
+        && isValidId(challengeId)
+        && incoming().id == challengeId
+        && incoming().createdBy == request.auth.uid
+        && incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140
+        && incoming().status in ['active', 'judging', 'archived']
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(challengeId);
+      allow delete: if isAdmin() && isValidId(challengeId);
+
+      match /entries/{entryId} {
+        allow get: if isSignedIn() && isValidId(challengeId) && isValidId(entryId);
+        allow list: if isSignedIn() && resource.data.challengeId == challengeId;
+        allow create: if isVerifiedUser()
+          && isValidId(challengeId)
+          && isValidId(entryId)
+          && incoming().id == entryId
+          && incoming().challengeId == challengeId
+          && incoming().studentUid == request.auth.uid
+          && incoming().status == 'submitted'
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(challengeId)
+          && isValidId(entryId)
+          && (
+            isAdmin()
+            || ('schoolId' in existing() && existing().schoolId is string && isSchoolStaff(existing().schoolId))
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'creativityScore', 'accuracyScore', 'teacherNote', 'awardLabel']);
+        allow delete: if isVerifiedUser() && isValidId(challengeId) && isValidId(entryId) && (existing().studentUid == request.auth.uid || isAdmin());
+      }
     }
   }
 }

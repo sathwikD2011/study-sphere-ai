@@ -392,7 +392,7 @@ export const PyqDashboardView: React.FC<PyqDashboardViewProps> = ({
                           onClick={() => onExplainConceptVideo(q.subject, q.chapterName, q.keyConcept)}
                           className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                         >
-                          AI Video Lesson
+                          Interactive Studio
                         </button>
                         <button
                           type="button"

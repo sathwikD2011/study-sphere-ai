@@ -122,6 +122,71 @@ export function makeHelpReportId(): string {
   return `rep_${ts}_${rnd}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
 }
 
+export interface EmailAlertResult {
+  emailed: boolean;
+  emailStatus: 'sent' | 'webhook_sent' | 'queued_no_provider' | 'failed';
+  targetEmail: string;
+  message?: string;
+}
+
+export function buildOwnerMailtoUrl(report: HelpMistakeReport): string {
+  const subject = `[Study Sphere ${report.severity.toUpperCase()}] ${report.title}`;
+  const bodyLines = [
+    `Report ID: ${report.id}`,
+    `Category: ${report.category}`,
+    `Severity: ${report.severity}`,
+    `Section: ${report.section}`,
+    report.subject ? `Subject: ${report.subject}` : null,
+    `Reporter: ${report.reporterName} (${report.reporterRole})`,
+    report.contextNote ? `Context: ${report.contextNote}` : null,
+    '',
+    report.description,
+  ].filter((line): line is string => line !== null);
+  return `mailto:${OWNER_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`;
+}
+
+export async function notifyOwnerByEmail(report: HelpMistakeReport): Promise<EmailAlertResult> {
+  try {
+    const res = await fetch('/api/help-reports/notify-owner', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(report),
+    });
+    if (!res.ok) {
+      return { emailed: false, emailStatus: 'failed', targetEmail: OWNER_EMAIL };
+    }
+    const data = (await res.json()) as Partial<EmailAlertResult>;
+    return {
+      emailed: Boolean(data.emailed),
+      emailStatus:
+        data.emailStatus === 'sent' ||
+        data.emailStatus === 'webhook_sent' ||
+        data.emailStatus === 'queued_no_provider'
+          ? data.emailStatus
+          : 'failed',
+      targetEmail: typeof data.targetEmail === 'string' ? data.targetEmail : OWNER_EMAIL,
+      message: typeof data.message === 'string' ? data.message : undefined,
+    };
+  } catch {
+    return { emailed: false, emailStatus: 'failed', targetEmail: OWNER_EMAIL };
+  }
+}
+
+export function logAdminAuditEvent(params: {
+  action: string;
+  actorUid: string;
+  actorRole: string;
+  target: string;
+  summary: string;
+}): void {
+  if (typeof fetch !== 'function') return;
+  void fetch('/api/admin/audit-log', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  }).catch(() => undefined);
+}
+
 export async function submitHelpMistakeReport(params: {
   profile: UserProfile;
   isDemoMode: boolean;
@@ -132,7 +197,7 @@ export async function submitHelpMistakeReport(params: {
   title: string;
   description: string;
   contextNote?: string;
-}): Promise<HelpMistakeReport> {
+}): Promise<HelpMistakeReport & { emailAlert?: EmailAlertResult }> {
   const {
     profile,
     isDemoMode,
@@ -182,7 +247,8 @@ export async function submitHelpMistakeReport(params: {
   if (isDemoMode) {
     const existing = loadDemoHelpReports();
     saveDemoHelpReports([report, ...existing]);
-    return report;
+    const emailAlert = await notifyOwnerByEmail(report);
+    return { ...report, emailAlert };
   }
 
   const path = `helpReports/${id}`;
@@ -196,21 +262,26 @@ export async function submitHelpMistakeReport(params: {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 
-  // Notify registered Owner immediately in real time
-  try {
-    const ownerUid = await fetchOwnerUidFromDirectory();
-    if (ownerUid) {
-      await dispatchOwnerMistakeNotification({
-        ownerUid,
-        sender: profile,
-        report,
-      });
-    }
-  } catch {
-    // Report is already persisted; Owner live inbox watcher also catches open reports
-  }
+  // Notify registered Owner immediately in real time (in-app) and by email
+  const [, emailAlert] = await Promise.all([
+    (async () => {
+      try {
+        const ownerUid = await fetchOwnerUidFromDirectory();
+        if (ownerUid) {
+          await dispatchOwnerMistakeNotification({
+            ownerUid,
+            sender: profile,
+            report,
+          });
+        }
+      } catch {
+        // Report is already persisted; Owner live inbox watcher also catches open reports
+      }
+    })(),
+    notifyOwnerByEmail(report),
+  ]);
 
-  return report;
+  return { ...report, emailAlert };
 }
 
 export function subscribeToMyHelpReports(

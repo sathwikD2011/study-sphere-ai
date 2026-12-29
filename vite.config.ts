@@ -14,7 +14,6 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'manifest.json',
-          'favicon.ico',
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
@@ -23,9 +22,13 @@ export default defineConfig(() => {
         ],
         manifest: false,
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
+          globPatterns: ['**/*.{js,css,html,png,svg,woff,woff2}'],
+          globIgnores: ['**/favicon.ico'],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/sw\.js$/, /^\/dev-sw\.js/],
           runtimeCaching: [
             {
               urlPattern: /^\/api\/.*/i,
@@ -58,8 +61,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

@@ -22,6 +22,11 @@ import {
   mergeUniqueSchools,
   searchLiveIndianSchools,
 } from '../lib/schoolDirectory';
+import {
+  getAllowedSectionsForSchool,
+  isSriGowthamiClass10,
+  normalizeSectionForSchool,
+} from '../lib/schoolSectionRules';
 import { AnimatedBackdrop } from './AnimatedBackdrop';
 import { BoardSelect } from './BoardSelect';
 import { CoverPage } from './CoverPage';
@@ -256,7 +261,13 @@ export const OnboardingWizard: React.FC<OnboardingProps> = ({
     const cleanNickname = nickname.trim() || cleanDisplayName;
     const cleanCountry = country.trim() || 'India';
     const cleanYear = academicYear.trim() || '2026-27';
-    const cleanSection = section.trim() || 'A';
+    const chosenSchoolObj = combinedSchools.find((s) => s.id === selectedSchoolId);
+    const cleanSection = normalizeSectionForSchool(
+      section,
+      selectedSchoolId,
+      schoolMode === 'create' || schoolMode === 'request' ? newSchoolName : chosenSchoolObj?.name,
+      classLevel
+    );
 
     if (!cleanDisplayName) {
       setStatusTone('error');
@@ -415,8 +426,8 @@ export const OnboardingWizard: React.FC<OnboardingProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen ss-canvas bg-slate-50 dark:bg-[#050814] text-slate-900 dark:text-slate-100 py-6 sm:py-10 px-3.5 sm:px-4 pb-safe">
-      <AnimatedBackdrop preset="cosmic" isDark />
+    <div className="relative min-h-screen ss-canvas ss-surface-auth text-slate-900 dark:text-slate-100 py-6 sm:py-10 px-3.5 sm:px-4 pb-safe">
+      <AnimatedBackdrop preset="cosmic" variant="auth" />
       <div className="relative z-10 max-w-3xl mx-auto ss-glass-panel rounded-2xl p-5 sm:p-8">
         <div className="flex items-start justify-between gap-3 pb-5 border-b border-slate-200 dark:border-slate-800">
           <div>
@@ -548,13 +559,38 @@ export const OnboardingWizard: React.FC<OnboardingProps> = ({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Section</label>
-              <input
-                type="text"
-                maxLength={12}
-                value={section}
-                onChange={(e) => setSection(e.target.value.toUpperCase())}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              />
+              {(() => {
+                const chosenSchoolName =
+                  schoolMode === 'create' || schoolMode === 'request'
+                    ? newSchoolName
+                    : combinedSchools.find((s) => s.id === selectedSchoolId)?.name;
+                const isGowthami10 = isSriGowthamiClass10(selectedSchoolId, chosenSchoolName, classLevel);
+                if (isGowthami10) {
+                  const activeSec = normalizeSectionForSchool(section, selectedSchoolId, chosenSchoolName, classLevel);
+                  return (
+                    <select
+                      value={activeSec}
+                      onChange={(e) => setSection(e.target.value)}
+                      className="w-full rounded-lg border border-indigo-400/60 dark:border-indigo-500/60 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-semibold"
+                    >
+                      {getAllowedSectionsForSchool(selectedSchoolId, chosenSchoolName, classLevel).map((sec) => (
+                        <option key={sec} value={sec}>
+                          Section {sec} (Sri Gowthami)
+                        </option>
+                      ))}
+                    </select>
+                  );
+                }
+                return (
+                  <input
+                    type="text"
+                    maxLength={12}
+                    value={section}
+                    onChange={(e) => setSection(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                  />
+                );
+              })()}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Academic Year</label>

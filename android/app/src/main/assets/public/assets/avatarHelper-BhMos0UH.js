@@ -1,0 +1,53 @@
+// src/lib/avatarHelper.ts
+/**
+* Center-crops and compresses an optional user profile picture into a lightweight
+* JPEG data URL (< 64KB) so it stores safely in Firestore alongside profile cards.
+*/
+async function compressProfileAvatarFile(file) {
+	if (![
+		"image/jpeg",
+		"image/png",
+		"image/webp"
+	].includes(file.type)) throw new Error("Please choose a JPEG, PNG, or WebP photo for your profile picture.");
+	if (file.size > 0xa00000) throw new Error("Selected profile image is too large (max 10MB).");
+	const rawDataUrl = await new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(/* @__PURE__ */ new Error("Could not read the selected image file."));
+		reader.readAsDataURL(file);
+	});
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.onload = () => {
+			const side = Math.min(img.width, img.height);
+			const sx = Math.max(0, Math.floor((img.width - side) / 2));
+			const sy = Math.max(0, Math.floor((img.height - side) / 2));
+			const tryRender = (sizePx, quality) => {
+				const canvas = document.createElement("canvas");
+				canvas.width = sizePx;
+				canvas.height = sizePx;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("Canvas unavailable in this browser.");
+				ctx.fillStyle = "#0f172a";
+				ctx.fillRect(0, 0, sizePx, sizePx);
+				ctx.drawImage(img, sx, sy, side, side, 0, 0, sizePx, sizePx);
+				return canvas.toDataURL("image/jpeg", quality);
+			};
+			try {
+				let out = tryRender(160, .78);
+				if (out.length > 6e4) out = tryRender(140, .68);
+				if (out.length > 6e4) out = tryRender(112, .56);
+				if (out.length > 64e3) {
+					reject(/* @__PURE__ */ new Error("Profile photo could not be compressed under the 64KB limit. Please try another photo."));
+					return;
+				}
+				resolve(out);
+			} catch (err) {
+				reject(err instanceof Error ? err : /* @__PURE__ */ new Error("Failed to process profile picture."));
+			}
+		};
+		img.onerror = () => reject(/* @__PURE__ */ new Error("Unable to decode the selected image file."));
+		img.src = rawDataUrl;
+	});
+}
+export { compressProfileAvatarFile as t };

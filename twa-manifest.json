@@ -1,0 +1,41 @@
+{
+  "packageId": "app.studysphere.twa",
+  "host": "ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app",
+  "name": "Study Sphere",
+  "launcherName": "Study Sphere",
+  "display": "standalone",
+  "themeColor": "#0B1120",
+  "themeColorDark": "#070B16",
+  "navigationColor": "#070B16",
+  "navigationColorDark": "#070B16",
+  "navigationDividerColor": "#0B1120",
+  "navigationDividerColorDark": "#0B1120",
+  "backgroundColor": "#070B16",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "studysphere"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ais-pre-nwjxjzmfxv7h6qn7vf6dnq-1017062605102.asia-southeast1.run.app/",
+  "minSdkVersion": 21,
+  "orientation": "default",
+  "fingerprints": [],
+  "additionalStatements": [],
+  "appVersion": "1.0.0"
+}

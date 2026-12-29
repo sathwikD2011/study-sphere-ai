@@ -15,6 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { normalizeSectionForSchool } from './schoolSectionRules';
 import type {
   AchievementClaim,
   AdventureProgressRecord,
@@ -47,7 +48,35 @@ import type {
   UserProfile,
 } from '../types/studySphere';
 
-export const CURRENT_XP_RESET_EPOCH = '2026-12-season2';
+export const CURRENT_XP_RESET_EPOCH = '2026-12-season7-zero-all';
+const XP_COIN_RESET_AT_MS = Date.UTC(2026, 11, 23, 12, 31, 0);
+
+function getTimestampMs(val: unknown): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis: unknown }).toMillis === 'function') {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  if (val && typeof val === 'object' && 'seconds' in val && typeof (val as { seconds: unknown }).seconds === 'number') {
+    return (val as { seconds: number }).seconds * 1000;
+  }
+  return 0;
+}
+
+function normalizeStudentSummaryEpoch(summary: StudentProgressSummary): StudentProgressSummary {
+  const updatedMs = getTimestampMs(summary.updatedAt);
+  if (updatedMs > 0 && updatedMs >= XP_COIN_RESET_AT_MS) return summary;
+  return {
+    ...summary,
+    xp: 0,
+    level: 1,
+    streakDays: 0,
+    badgesCount: 0,
+  };
+}
 
 export function computeLevelFromXp(xp: number): number {
   return Math.max(1, Math.floor(xp / 100) + 1);
@@ -63,57 +92,105 @@ export async function fetchUserProfile(uid: string): Promise<UserProfile | null>
   }
 }
 
+async function deleteSubcollectionDocsBounded(
+  uid: string,
+  subcollection: 'achievements' | 'syllabusProgress' | 'coinLedger'
+): Promise<void> {
+  const colRef = collection(db, 'users', uid, subcollection);
+  for (let round = 0; round < 5; round += 1) {
+    const snap = await getDocs(query(colRef, limit(300)));
+    if (snap.empty) break;
+    const batch = writeBatch(db);
+    for (const d of snap.docs) {
+      batch.delete(d.ref);
+    }
+    await batch.commit();
+    if (snap.size < 300) break;
+  }
+}
+
 export async function ensureUserXpResetEpoch(profile: UserProfile): Promise<UserProfile> {
   const safeXp = Math.max(0, Math.round(Number(profile.xp) || 0));
   const safeWeekly = Math.max(0, Math.round(Number(profile.weeklyXp) || 0));
   const safeMonthly = Math.max(0, Math.round(Number(profile.monthlyXp) || 0));
   const safeLevel = computeLevelFromXp(safeXp);
 
-  if (profile.xpResetEpoch === CURRENT_XP_RESET_EPOCH && profile.level === safeLevel) {
-    return profile;
-  }
-
-  const migratedProfile: UserProfile = {
-    ...profile,
-    xp: safeXp,
-    weeklyXp: safeWeekly,
-    monthlyXp: safeMonthly,
-    level: safeLevel,
-    xpResetEpoch: CURRENT_XP_RESET_EPOCH,
-  };
-
-  try {
-    const cleanDisplayName = (profile.displayName || '').trim().slice(0, 80) || 'Student';
-    const cleanNickname = (profile.nickname || cleanDisplayName).trim().slice(0, 40) || 'Scholar';
-    const cleanBoard = (profile.board || '').trim().length >= 2 ? profile.board.trim().slice(0, 48) : 'State Board';
-    const cleanAcademicYear = sanitizeAcademicYear(profile.academicYear);
-    const pubSnap = await getDoc(doc(db, 'publicProfiles', profile.uid)).catch(() => null);
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'users', profile.uid), {
-      displayName: cleanDisplayName,
-      nickname: cleanNickname,
-      board: cleanBoard,
-      academicYear: cleanAcademicYear,
+  // Within the current epoch, never reset or decrease XP; only repair level if out of sync
+  if (profile.xpResetEpoch === CURRENT_XP_RESET_EPOCH) {
+    if (profile.level === safeLevel) return profile;
+    const repaired: UserProfile = {
+      ...profile,
       xp: safeXp,
       weeklyXp: safeWeekly,
       monthlyXp: safeMonthly,
       level: safeLevel,
+    };
+    try {
+      await updateDoc(doc(db, 'users', profile.uid), {
+        level: safeLevel,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-blocking
+    }
+    return repaired;
+  }
+
+  // Epoch rollover: restart XP points & Sphere Coins fresh while keeping the entire account intact
+  const resetProfile: UserProfile = {
+    ...profile,
+    xp: 0,
+    weeklyXp: 0,
+    monthlyXp: 0,
+    level: 1,
+    sphereCoins: 0,
+    lifetimeCoinsEarned: 0,
+    streakDays: 0,
+    lastStudyDate: '',
+    xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+  };
+
+  try {
+    await updateDoc(doc(db, 'users', profile.uid), {
+      xp: 0,
+      weeklyXp: 0,
+      monthlyXp: 0,
+      level: 1,
+      sphereCoins: 0,
+      lifetimeCoinsEarned: 0,
+      streakDays: 0,
+      lastStudyDate: '',
       xpResetEpoch: CURRENT_XP_RESET_EPOCH,
       updatedAt: serverTimestamp(),
     });
+  } catch {
+    // Non-blocking: continue resetting publicProfiles and local state
+  }
+
+  try {
+    const pubSnap = await getDoc(doc(db, 'publicProfiles', profile.uid)).catch(() => null);
     if (pubSnap?.exists()) {
-      batch.update(doc(db, 'publicProfiles', profile.uid), {
+      await updateDoc(doc(db, 'publicProfiles', profile.uid), {
+        xp: 0,
+        weeklyXp: 0,
+        monthlyXp: 0,
+        level: 1,
+        streakDays: 0,
+        subjectXp: {},
+        badgesCount: 0,
         xpResetEpoch: CURRENT_XP_RESET_EPOCH,
         isOnline: true,
         lastActiveMs: Date.now(),
         updatedAt: serverTimestamp(),
       });
     }
-    await batch.commit();
   } catch {
-    // Non-blocking: preserve in-memory XP & level even if offline
+    // Non-blocking
   }
-  return migratedProfile;
+
+  await deleteSubcollectionDocsBounded(profile.uid, 'achievements').catch(() => undefined);
+  await deleteSubcollectionDocsBounded(profile.uid, 'coinLedger').catch(() => undefined);
+  return resetProfile;
 }
 
 const VALID_CLASSES = new Set<ClassLevel>(['6', '7', '8', '9', '10', '11', '12']);
@@ -149,7 +226,12 @@ export async function createOrUpdateUserProfile(profile: UserProfile, isNew: boo
     const cleanLanguage = VALID_LANGUAGES.has(profile.preferredLanguage) ? profile.preferredLanguage : 'English';
     const cleanSchoolId = (profile.schoolId || '').trim().slice(0, 128);
     const cleanSchoolName = (profile.schoolName || '').trim().slice(0, 120);
-    const cleanSection = (profile.section || '').trim().slice(0, 16) || 'A';
+    const cleanSection = normalizeSectionForSchool(
+      profile.section,
+      cleanSchoolId,
+      cleanSchoolName,
+      cleanClassLevel
+    ).slice(0, 16);
     const cleanSubjects = sanitizeSubjectsList(profile.subjects);
     const cleanAvatarDataUrl = sanitizeAvatarDataUrl(profile.avatarDataUrl);
     const cleanCompetitive = VALID_COMPETITIVE.has(String(profile.competitiveMode || 'None'))
@@ -284,7 +366,7 @@ export async function createOrUpdateUserProfile(profile: UserProfile, isNew: boo
         ? { unlockedItemIds: profile.unlockedItemIds.slice(0, 120) }
         : {}),
       ...(profile.profileTheme ? { profileTheme: profile.profileTheme.slice(0, 48) } : {}),
-      leaderboardVisible: profile.leaderboardVisible !== false,
+      leaderboardVisible: true,
       ...(typeof profile.improvementScore === 'number'
         ? { improvementScore: Math.max(0, Math.round(profile.improvementScore)) }
         : {}),
@@ -340,7 +422,7 @@ export async function createOrUpdateUserProfile(profile: UserProfile, isNew: boo
       monthlyXp: safeMonthlyXp,
       level: safeLevel,
       streakDays: Math.max(0, Math.round(profile.streakDays || 0)),
-      leaderboardVisible: profile.leaderboardVisible !== false,
+      leaderboardVisible: true,
       ...(typeof profile.improvementScore === 'number'
         ? { improvementScore: Math.max(0, Math.min(10000, Math.round(profile.improvementScore))) }
         : {}),
@@ -1084,7 +1166,7 @@ async function syncPublicProfileAfterReward(
         level: computeLevelFromXp(boundedPubXp),
         streakDays: safeStreak,
         improvementScore: Math.max(0, Math.min(10000, Math.round(newImprovementScore))),
-        leaderboardVisible: profile.leaderboardVisible !== false,
+        leaderboardVisible: true,
         subjectXp: existingSubjectXp,
         xpResetEpoch: CURRENT_XP_RESET_EPOCH,
         isOnline: true,
@@ -1113,7 +1195,7 @@ async function syncPublicProfileAfterReward(
         level: 1,
         streakDays: safeStreak,
         improvementScore: Math.max(0, Math.min(10000, Math.round(newImprovementScore))),
-        leaderboardVisible: profile.leaderboardVisible !== false,
+        leaderboardVisible: true,
         subjectXp: existingSubjectXp,
         xpResetEpoch: CURRENT_XP_RESET_EPOCH,
         isOnline: true,
@@ -1128,6 +1210,21 @@ async function syncPublicProfileAfterReward(
     // Non-blocking: leaderboard also overlays live user XP on client; never abort user XP save
   }
 }
+
+const VALID_ACTIVITY_TYPES = new Set<AchievementClaim['activityType']>([
+  'daily_exam',
+  'score_80',
+  'score_90',
+  'improvement',
+  'revision',
+  'chapter_complete',
+  'challenge',
+  'daily_mission',
+  'adventure_stage',
+  'quiz_battle',
+  'squad_challenge',
+  'level_bonus',
+]);
 
 export async function claimXpReward(
   uid: string,
@@ -1148,43 +1245,33 @@ export async function claimXpReward(
   newLifetimeCoins: number;
   newImprovementScore: number;
 }> {
-
   const cleanKey = claimKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || `claim_${Date.now()}`;
+  const cleanActivityType: AchievementClaim['activityType'] = VALID_ACTIVITY_TYPES.has(activityType)
+    ? activityType
+    : 'challenge';
   const cleanXp = Math.max(0, Math.min(100, Math.round(Number(xpAwarded) || 0)));
   const coinsDelta = Math.max(0, Math.min(250, Math.round(Number(extras?.coinsAwarded) || 0)));
   const impInc = Math.max(
     0,
     Math.min(
       100,
-      Math.round(Number(extras?.improvementIncrement ?? (activityType === 'improvement' ? 15 : 0)) || 0)
+      Math.round(Number(extras?.improvementIncrement ?? (cleanActivityType === 'improvement' ? 15 : 0)) || 0)
     )
   );
   const claimPath = `users/${uid}/achievements/${cleanKey}`;
-
-  const cleanDisplayName = (profile.displayName || '').trim().slice(0, 80) || 'Student';
-  const cleanNickname = (profile.nickname || cleanDisplayName).trim().slice(0, 40) || 'Scholar';
-  const cleanCountry = (profile.country || '').trim().slice(0, 64) || 'India';
-  const cleanBoard = (profile.board || '').trim().length >= 2 ? profile.board.trim().slice(0, 48) : 'State Board';
-  const rawYear = (profile.academicYear || '').trim();
-  const cleanAcademicYear = rawYear.length >= 4 ? rawYear.slice(0, 16) : '2026-27';
-  const cleanClassLevel: ClassLevel = VALID_CLASSES.has(profile.classLevel) ? profile.classLevel : '10';
-  const cleanLanguage = VALID_LANGUAGES.has(profile.preferredLanguage) ? profile.preferredLanguage : 'English';
-  const cleanSchoolId = (profile.schoolId || '').trim().slice(0, 128);
-  const cleanSchoolName = (profile.schoolName || '').trim().slice(0, 120);
-  const cleanSection = (profile.section || '').trim().slice(0, 16) || 'A';
-  const cleanSubjects = sanitizeSubjectsList(profile.subjects);
-  const cleanCompetitive = VALID_COMPETITIVE.has(String(profile.competitiveMode || 'None'))
-    ? (profile.competitiveMode || 'None')
-    : 'None';
 
   try {
     const claimRef = doc(db, 'users', uid, 'achievements', cleanKey);
     const userRef = doc(db, 'users', uid);
 
-    // Ensure users/{uid} exists before transaction (rule allow create requires xp == 0, level == 1)
-    const preUserSnap = await getDoc(userRef).catch(() => null);
-    if (preUserSnap && !preUserSnap.exists()) {
-      await createOrUpdateUserProfile({ ...profile, xp: 0, weeklyXp: 0, monthlyXp: 0, level: 1, sphereCoins: 0 }, true).catch(() => undefined);
+    // Ensure users/{uid} exists before transaction (rule allow create requires xp == 0, level == 1).
+    // Do not swallow creation errors so we never write an orphaned claim without updating XP.
+    const preUserSnap = await getDoc(userRef);
+    if (!preUserSnap.exists()) {
+      await createOrUpdateUserProfile(
+        { ...profile, xp: 0, weeklyXp: 0, monthlyXp: 0, level: 1, sphereCoins: 0 },
+        true
+      );
     }
 
     const txResult = await runTransaction(db, async (tx) => {
@@ -1193,26 +1280,29 @@ export async function claimXpReward(
         tx.get(userRef),
       ]);
 
-      const userData = userSnap.exists() ? (userSnap.data() as Partial<UserProfile>) : null;
-      const serverXp = Math.max(0, Math.round(Number(userData?.xp ?? profile.xp ?? 0)));
-      const serverWeeklyXp = Math.max(0, Math.round(Number(userData?.weeklyXp ?? profile.weeklyXp ?? 0)));
-      const serverMonthlyXp = Math.max(0, Math.round(Number(userData?.monthlyXp ?? profile.monthlyXp ?? 0)));
-      const serverCoins = Math.max(0, Math.round(Number(userData?.sphereCoins ?? 0)));
+      if (!userSnap.exists()) {
+        throw new Error('Profile document is missing. Please refresh and try again.');
+      }
+
+      const userData = userSnap.data() as Partial<UserProfile>;
+      const serverXp = Math.max(0, Math.min(10_000_000, Math.round(Number(userData.xp ?? 0) || 0)));
+      const serverWeeklyXp = Math.max(0, Math.min(1_000_000, Math.round(Number(userData.weeklyXp ?? 0) || 0)));
+      const serverMonthlyXp = Math.max(0, Math.min(5_000_000, Math.round(Number(userData.monthlyXp ?? 0) || 0)));
+      const serverCoins = Math.max(0, Math.min(1_000_000, Math.round(Number(userData.sphereCoins ?? 0) || 0)));
       const serverLifetimeCoins = Math.max(
         serverCoins,
-        Math.round(Number(userData?.lifetimeCoinsEarned ?? serverCoins))
+        Math.min(1_000_000, Math.round(Number(userData.lifetimeCoinsEarned ?? serverCoins) || serverCoins))
       );
       const serverImp = Math.max(
         0,
-        Math.min(10000, Math.round(Number(userData?.improvementScore ?? profile.improvementScore ?? 0)))
+        Math.min(10_000, Math.round(Number(userData.improvementScore ?? 0) || 0))
       );
-      const safeUserStreak = Math.max(0, Math.min(10000, Math.round(Number(userData?.streakDays ?? profile.streakDays ?? 0))));
 
       if (claimSnap.exists()) {
         return {
           awarded: false,
           newXp: serverXp,
-          newLevel: computeLevelFromXp(serverXp),
+          newLevel: Math.min(500, computeLevelFromXp(serverXp)),
           newWeeklyXp: serverWeeklyXp,
           newMonthlyXp: serverMonthlyXp,
           newCoins: serverCoins,
@@ -1221,18 +1311,18 @@ export async function claimXpReward(
         };
       }
 
-      const newXp = serverXp + cleanXp;
-      const newWeeklyXp = serverWeeklyXp + cleanXp;
-      const newMonthlyXp = serverMonthlyXp + cleanXp;
-      const newLevel = computeLevelFromXp(newXp);
-      const newCoins = serverCoins + coinsDelta;
-      const newLifetimeCoins = serverLifetimeCoins + coinsDelta;
-      const newImprovementScore = Math.min(10000, serverImp + impInc);
+      const newXp = Math.min(10_000_000, serverXp + cleanXp);
+      const newWeeklyXp = Math.min(1_000_000, serverWeeklyXp + cleanXp);
+      const newMonthlyXp = Math.min(5_000_000, serverMonthlyXp + cleanXp);
+      const newLevel = Math.min(500, computeLevelFromXp(newXp));
+      const newCoins = Math.min(1_000_000, serverCoins + coinsDelta);
+      const newLifetimeCoins = Math.min(1_000_000, Math.max(newCoins, serverLifetimeCoins + coinsDelta));
+      const newImprovementScore = Math.min(10_000, serverImp + impInc);
 
       tx.set(claimRef, {
         uid,
         claimKey: cleanKey,
-        activityType,
+        activityType: cleanActivityType,
         xpAwarded: cleanXp,
         ...(coinsDelta > 0 ? { coinsAwarded: coinsDelta } : {}),
         ...(badgeId ? { badgeId: badgeId.slice(0, 64) } : {}),
@@ -1240,38 +1330,20 @@ export async function claimXpReward(
         createdAt: serverTimestamp(),
       });
 
-      if (userSnap.exists()) {
-        const sanitizedAvatar = sanitizeAvatarDataUrl(userData?.avatarDataUrl ?? profile.avatarDataUrl);
-        const safeUserPayload: Record<string, unknown> = {
-          displayName: cleanDisplayName,
-          nickname: cleanNickname,
-          country: cleanCountry,
-          board: cleanBoard,
-          classLevel: cleanClassLevel,
-          academicYear: cleanAcademicYear,
-          preferredLanguage: cleanLanguage,
-          schoolId: cleanSchoolId,
-          schoolName: cleanSchoolName,
-          section: cleanSection,
-          subjects: cleanSubjects,
-          competitiveMode: cleanCompetitive,
-          avatarDataUrl: sanitizedAvatar,
-          streakDays: safeUserStreak,
-          xp: newXp,
-          weeklyXp: newWeeklyXp,
-          monthlyXp: newMonthlyXp,
-          level: newLevel,
-          sphereCoins: newCoins,
-          lifetimeCoinsEarned: newLifetimeCoins,
-          improvementScore: newImprovementScore,
-          xpResetEpoch: CURRENT_XP_RESET_EPOCH,
-          updatedAt: serverTimestamp(),
-        };
-        if (typeof userData?.targetPercentage === 'number') {
-          safeUserPayload.targetPercentage = Math.min(100, Math.max(50, Math.round(userData.targetPercentage)));
-        }
-        tx.update(userRef, safeUserPayload);
-      }
+      // Update strictly reward fields so concurrent profile edits are never overwritten
+      // and unrelated stale fields cannot cause Firestore rule rejection.
+      const rewardPatch: Record<string, unknown> = {
+        xp: newXp,
+        weeklyXp: newWeeklyXp,
+        monthlyXp: newMonthlyXp,
+        level: newLevel,
+        sphereCoins: newCoins,
+        lifetimeCoinsEarned: newLifetimeCoins,
+        improvementScore: newImprovementScore,
+        xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+        updatedAt: serverTimestamp(),
+      };
+      tx.update(userRef, rewardPatch);
 
       return {
         awarded: true,
@@ -1308,6 +1380,8 @@ export async function recoverResetXpFromClaims(
   externalMinimumXp = 0
 ): Promise<UserProfile> {
   if (!profile?.uid) return profile;
+  // Never resurrect pre-reset XP while waiting for the current epoch reset to complete
+  if (profile.xpResetEpoch !== CURRENT_XP_RESET_EPOCH) return profile;
 
   const totalEarnedFromClaims = claims.reduce(
     (sum, c) => sum + Math.max(0, Math.min(100, Math.round(Number(c.xpAwarded) || 0))),
@@ -1323,17 +1397,26 @@ export async function recoverResetXpFromClaims(
     getDoc(pubRef).catch(() => null),
   ]);
 
-  const remoteUserXp = userSnap?.exists()
-    ? Math.max(0, Math.round(Number(userSnap.data()?.xp || 0)))
+  const remoteUserData = userSnap?.exists() ? userSnap.data() : null;
+  const remoteUserMatchesEpoch = remoteUserData?.xpResetEpoch === CURRENT_XP_RESET_EPOCH;
+  if (remoteUserData && !remoteUserMatchesEpoch) {
+    // Remote user doc is still on an older epoch — reset it instead of resurrecting stale XP!
+    return ensureUserXpResetEpoch({ ...profile, xpResetEpoch: String(remoteUserData.xpResetEpoch || '') });
+  }
+  const pubData = pubSnap?.exists() ? pubSnap.data() : null;
+  const pubMatchesEpoch = pubData?.xpResetEpoch === CURRENT_XP_RESET_EPOCH;
+
+  const remoteUserXp = remoteUserMatchesEpoch
+    ? Math.max(0, Math.round(Number(remoteUserData?.xp || 0)))
     : 0;
-  const pubXp = pubSnap?.exists()
-    ? Math.max(0, Math.round(Number(pubSnap.data()?.xp || 0)))
+  const pubXp = pubMatchesEpoch
+    ? Math.max(0, Math.round(Number(pubData?.xp || 0)))
     : 0;
 
   const targetXp = Math.max(currentXp, remoteUserXp, totalEarnedFromClaims, safeExternalXp, pubXp);
   const needsUserBootstrap = Boolean(userSnap && !userSnap.exists());
   const needsUserRecovery = needsUserBootstrap || remoteUserXp < targetXp;
-  const needsPubRecovery = !pubSnap?.exists() || pubXp < targetXp;
+  const needsPubRecovery = !pubSnap?.exists() || !pubMatchesEpoch || pubXp < targetXp;
 
   if (!needsUserRecovery && !needsPubRecovery) {
     return profile;
@@ -1344,20 +1427,12 @@ export async function recoverResetXpFromClaims(
   const targetLevel = computeLevelFromXp(targetXp);
   const cleanDisplayName = (profile.displayName || '').trim().slice(0, 80) || 'Student';
   const cleanNickname = (profile.nickname || cleanDisplayName).trim().slice(0, 40) || 'Scholar';
-  const cleanCountry = (profile.country || '').trim().slice(0, 64) || 'India';
   const cleanBoard = (profile.board || '').trim().length >= 2 ? profile.board.trim().slice(0, 48) : 'State Board';
   const cleanAcademicYear = sanitizeAcademicYear(profile.academicYear);
   const cleanClassLevel: ClassLevel = VALID_CLASSES.has(profile.classLevel) ? profile.classLevel : '10';
-  const cleanLanguage = VALID_LANGUAGES.has(profile.preferredLanguage) ? profile.preferredLanguage : 'English';
   const cleanAvatarDataUrl = sanitizeAvatarDataUrl(userSnap?.exists() ? userSnap.data()?.avatarDataUrl ?? profile.avatarDataUrl : profile.avatarDataUrl);
   const cleanSchoolId = (profile.schoolId || '').trim().slice(0, 128);
-  const cleanSchoolName = (profile.schoolName || '').trim().slice(0, 120);
   const cleanSection = (profile.section || '').trim().slice(0, 16) || 'A';
-  const cleanSubjects = sanitizeSubjectsList(profile.subjects);
-  const cleanCompetitive = VALID_COMPETITIVE.has(String(profile.competitiveMode || 'None'))
-    ? (profile.competitiveMode || 'None')
-    : 'None';
-  const existingTargetPct = userSnap?.exists() ? userSnap.data()?.targetPercentage : undefined;
 
   try {
     let cursor = remoteUserXp;
@@ -1369,34 +1444,17 @@ export async function recoverResetXpFromClaims(
       cursor = 0;
     }
 
-    // Step in <=250 increments from actual Firestore user XP up to targetXp
+    // Step in <=250 increments from actual Firestore user XP up to targetXp using minimal reward fields
     while (cursor < targetXp) {
       const nextStep = Math.min(targetXp, cursor + 250);
-      const stepPayload: Record<string, unknown> = {
-        displayName: cleanDisplayName,
-        nickname: cleanNickname,
-        country: cleanCountry,
-        board: cleanBoard,
-        classLevel: cleanClassLevel,
-        academicYear: cleanAcademicYear,
-        preferredLanguage: cleanLanguage,
-        schoolId: cleanSchoolId,
-        schoolName: cleanSchoolName,
-        section: cleanSection,
-        subjects: cleanSubjects,
-        competitiveMode: cleanCompetitive,
-        avatarDataUrl: cleanAvatarDataUrl,
+      await updateDoc(userRef, {
         xp: nextStep,
         weeklyXp: nextStep === targetXp ? targetWeeklyXp : nextStep,
         monthlyXp: nextStep === targetXp ? targetMonthlyXp : nextStep,
-        level: computeLevelFromXp(nextStep),
+        level: Math.min(500, computeLevelFromXp(nextStep)),
         xpResetEpoch: CURRENT_XP_RESET_EPOCH,
         updatedAt: serverTimestamp(),
-      };
-      if (typeof existingTargetPct === 'number') {
-        stepPayload.targetPercentage = Math.min(100, Math.max(50, Math.round(existingTargetPct)));
-      }
-      await updateDoc(userRef, stepPayload);
+      });
       cursor = nextStep;
     }
 
@@ -1419,7 +1477,7 @@ export async function recoverResetXpFromClaims(
         monthlyXp: 0,
         level: 1,
         streakDays: Math.max(0, Math.round(profile.streakDays || 0)),
-        leaderboardVisible: profile.leaderboardVisible !== false,
+        leaderboardVisible: true,
         xpResetEpoch: CURRENT_XP_RESET_EPOCH,
         isOnline: true,
         lastActiveMs: Date.now(),
@@ -1717,6 +1775,20 @@ export async function fetchSchoolWorkspaceData(
 }
 
 function normalizePublicPeerEpoch(peer: PublicProfile): PublicProfile {
+  // Any peer not yet migrated to the current reset epoch starts fresh at 0 XP on leaderboards
+  if (peer.xpResetEpoch !== CURRENT_XP_RESET_EPOCH) {
+    return {
+      ...peer,
+      xp: 0,
+      weeklyXp: 0,
+      monthlyXp: 0,
+      level: 1,
+      streakDays: 0,
+      subjectXp: {},
+      badgesCount: 0,
+      xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+    };
+  }
   const safeXp = Math.max(0, Math.round(Number(peer.xp) || 0));
   return {
     ...peer,
@@ -1825,26 +1897,22 @@ export function computeMissedStreakPenalty(profile: UserProfile): {
   }
 
   const currentLevel = computeLevelFromXp(currentXp);
-  const levelFloorXp = (currentLevel - 1) * 100;
-  const newXp = Math.max(levelFloorXp, currentXp - 15);
-  const penaltyXp = Math.max(0, currentXp - newXp);
-  const newWeeklyXp = Math.max(0, currentWeekly - penaltyXp);
-  const newMonthlyXp = Math.max(0, currentMonthly - penaltyXp);
 
+  // Never decrease student XP points
   return {
-    shouldPenalize: true,
-    daysMissed: diffDays - 1,
-    penaltyXp,
-    newXp,
-    newWeeklyXp,
-    newMonthlyXp,
-    newLevel: Math.max(currentLevel, computeLevelFromXp(newXp)),
+    shouldPenalize: false,
+    daysMissed: 0,
+    penaltyXp: 0,
+    newXp: currentXp,
+    newWeeklyXp: currentWeekly,
+    newMonthlyXp: currentMonthly,
+    newLevel: currentLevel,
     today,
   };
 }
 
 export async function applyMissedStreakPenalty(
-  uid: string,
+  _uid: string,
   profile: UserProfile
 ): Promise<{
   penalized: boolean;
@@ -1856,87 +1924,24 @@ export async function applyMissedStreakPenalty(
   newLevel: number;
   penaltyDate: string;
 }> {
-  const calc = computeMissedStreakPenalty(profile);
-  if (!calc.shouldPenalize) {
-    return {
-      penalized: false,
-      daysMissed: 0,
-      penaltyXp: 0,
-      newXp: calc.newXp,
-      newWeeklyXp: calc.newWeeklyXp,
-      newMonthlyXp: calc.newMonthlyXp,
-      newLevel: calc.newLevel,
-      penaltyDate: calc.today,
-    };
-  }
-
-  const path = `users/${uid}`;
-  try {
-    await updateDoc(doc(db, 'users', uid), {
-      xp: calc.newXp,
-      weeklyXp: calc.newWeeklyXp,
-      monthlyXp: calc.newMonthlyXp,
-      level: calc.newLevel,
-      streakDays: 0,
-      lastStreakPenaltyDate: calc.today,
-      updatedAt: serverTimestamp(),
-    });
-    const pubSnap = await getDoc(doc(db, 'publicProfiles', uid)).catch(() => null);
-    if (pubSnap?.exists()) {
-      await updateDoc(doc(db, 'publicProfiles', uid), {
-        xp: calc.newXp,
-        weeklyXp: calc.newWeeklyXp,
-        monthlyXp: calc.newMonthlyXp,
-        level: calc.newLevel,
-        streakDays: 0,
-        isOnline: true,
-        lastActiveMs: Date.now(),
-        updatedAt: serverTimestamp(),
-      }).catch(() => undefined);
-    }
-    return {
-      penalized: true,
-      daysMissed: calc.daysMissed,
-      penaltyXp: calc.penaltyXp,
-      newXp: calc.newXp,
-      newWeeklyXp: calc.newWeeklyXp,
-      newMonthlyXp: calc.newMonthlyXp,
-      newLevel: calc.newLevel,
-      penaltyDate: calc.today,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  const safeXp = Math.max(0, Math.round(Number(profile.xp) || 0));
+  return {
+    penalized: false,
+    daysMissed: 0,
+    penaltyXp: 0,
+    newXp: safeXp,
+    newWeeklyXp: Math.max(0, Math.round(Number(profile.weeklyXp) || 0)),
+    newMonthlyXp: Math.max(0, Math.round(Number(profile.monthlyXp) || 0)),
+    newLevel: computeLevelFromXp(safeXp),
+    penaltyDate: new Date().toISOString().slice(0, 10),
+  };
 }
 
 export async function applyLongAnswerPenalty(
-  uid: string,
-  stats: { newXp: number; newWeeklyXp: number; newMonthlyXp: number; newLevel: number }
+  _uid: string,
+  _stats: { newXp: number; newWeeklyXp: number; newMonthlyXp: number; newLevel: number }
 ): Promise<void> {
-  const path = `users/${uid}`;
-  try {
-    await updateDoc(doc(db, 'users', uid), {
-      xp: stats.newXp,
-      weeklyXp: stats.newWeeklyXp,
-      monthlyXp: stats.newMonthlyXp,
-      level: stats.newLevel,
-      updatedAt: serverTimestamp(),
-    });
-    const pubSnap = await getDoc(doc(db, 'publicProfiles', uid)).catch(() => null);
-    if (pubSnap?.exists()) {
-      await updateDoc(doc(db, 'publicProfiles', uid), {
-        xp: stats.newXp,
-        weeklyXp: stats.newWeeklyXp,
-        monthlyXp: stats.newMonthlyXp,
-        level: stats.newLevel,
-        isOnline: true,
-        lastActiveMs: Date.now(),
-        updatedAt: serverTimestamp(),
-      }).catch(() => undefined);
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  // Disabled intentionally: student XP points must never decrease.
 }
 
 export async function recordDailyStudyActivity(
@@ -2114,6 +2119,79 @@ export async function updateUserPresence(uid: string, isOnline: boolean): Promis
   } catch {
     // Best-effort heartbeat; skip silently if offline or profile is not yet created
   }
+}
+
+export function subscribeToUserProfile(
+  uid: string,
+  onProfile: (profile: UserProfile | null) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  const path = `users/${uid}`;
+  return onSnapshot(
+    doc(db, 'users', uid),
+    (snapshot) => {
+      onProfile(snapshot.exists() ? (snapshot.data() as UserProfile) : null);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.GET, path);
+      }
+    }
+  );
+}
+
+export function subscribeToUserClaims(
+  uid: string,
+  onClaims: (claims: AchievementClaim[]) => void,
+  onError?: (error: unknown) => void
+): () => void {
+  const path = `users/${uid}/achievements`;
+  const q = query(collection(db, 'users', uid, 'achievements'), where('uid', '==', uid), limit(300));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as AchievementClaim);
+      onClaims(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
+export function subscribeToUserSubcollection<T>(
+  uid: string,
+  subcollection: string,
+  onItems: (items: T[]) => void,
+  maxLimit = 200,
+  onError?: (error: unknown) => void
+): () => void {
+  const path = `users/${uid}/${subcollection}`;
+  const q = query(
+    collection(db, 'users', uid, subcollection),
+    where('uid', '==', uid),
+    limit(Math.max(1, Math.min(300, maxLimit)))
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as object) }) as T);
+      onItems(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    }
+  );
 }
 
 export function subscribeToAcademicYearPeers(
@@ -2750,7 +2828,7 @@ export async function fetchSchoolStudentSummaries(schoolId: string): Promise<Stu
       limit(120)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as StudentProgressSummary);
+    return snap.docs.map((d) => normalizeStudentSummaryEpoch(d.data() as StudentProgressSummary));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -2865,7 +2943,7 @@ export async function fetchLinkedChildrenProgress(
   );
   const children = snaps
     .filter((s): s is NonNullable<typeof s> => Boolean(s && s.exists()))
-    .map((s) => s.data() as StudentProgressSummary);
+    .map((s) => normalizeStudentSummaryEpoch(s.data() as StudentProgressSummary));
 
   const uniqueSchoolIds = Array.from(
     new Set(children.map((c) => c.schoolId).filter((sid) => sid && sid.length > 0))

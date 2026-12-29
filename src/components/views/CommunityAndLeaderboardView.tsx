@@ -20,6 +20,7 @@ import {
   Minimize2,
   Paperclip,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Square,
@@ -2897,6 +2898,7 @@ interface LeaderboardsViewProps {
   leaderboard: PublicProfile[];
   onOpenSquads?: () => void;
   onPlayLeagueQualifier?: (mode: 'tournament' | 'boss') => void;
+  onRefreshAllXp?: () => Promise<void> | void;
 }
 
 export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({
@@ -2904,10 +2906,12 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({
   leaderboard,
   onOpenSquads,
   onPlayLeagueQualifier,
+  onRefreshAllXp,
 }) => {
   const [scope, setScope] = useState<'section' | 'class' | 'school' | 'weekly' | 'monthly' | 'subject' | 'improvement'>(
     profile.schoolId ? 'school' : 'section'
   );
+  const [refreshingXp, setRefreshingXp] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(profile.subjects[0] || 'Mathematics');
   const [squads, setSquads] = useState<StudySquad[]>([]);
   const t = getTranslations(profile.preferredLanguage);
@@ -2935,10 +2939,8 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({
     };
   }, [profile.schoolId, profile.classLevel]);
 
-  const visiblePeers = useMemo(
-    () => leaderboard.filter((p) => p.leaderboardVisible !== false || p.uid === profile.uid),
-    [leaderboard, profile.uid]
-  );
+  // Everyone is visible to everyone across all sections and school rankings
+  const visiblePeers = useMemo(() => leaderboard, [leaderboard]);
 
   const filtered = visiblePeers.filter((p) => {
     if (scope === 'section') {
@@ -3002,10 +3004,19 @@ export const LeaderboardsView: React.FC<LeaderboardsViewProps> = ({
             {t.sections.leaderboardsDesc}
           </p>
         </div>
-        {profile.leaderboardVisible === false && (
-          <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-            Private Mode: Your rank is hidden from classmates (change in Settings)
-          </span>
+        {onRefreshAllXp && (
+          <button
+            type="button"
+            disabled={refreshingXp}
+            onClick={() => {
+              setRefreshingXp(true);
+              void Promise.resolve(onRefreshAllXp()).finally(() => setRefreshingXp(false));
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/50 bg-indigo-500/10 hover:bg-indigo-500/20 px-4 py-2 text-xs font-semibold text-indigo-600 dark:text-indigo-300 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingXp ? 'animate-spin' : ''}`} />
+            {refreshingXp ? 'Refreshing XP...' : 'Refresh Everyone’s XP'}
+          </button>
         )}
       </div>
 

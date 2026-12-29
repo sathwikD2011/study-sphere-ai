@@ -15,6 +15,8 @@ import {
   GraduationCap,
   KeyRound,
   Lightbulb,
+  Lock,
+  MailCheck,
   Palette,
   Plus,
   Printer,
@@ -24,7 +26,15 @@ import {
   Shield,
   Sparkles,
   Trash2,
+  User,
 } from 'lucide-react';
+import {
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  updatePassword,
+} from 'firebase/auth';
+import { auth } from '../../lib/firebase';
+import { PageHeader, WorkspaceTabs } from '../ui/DesignSystem';
 import { downloadCheatSheetPdf } from '../../lib/pdfExport';
 import {
   ACADEMIC_YEAR_OPTIONS,
@@ -38,6 +48,11 @@ import {
 import { postAiJson } from '../../lib/aiClient';
 import { compressProfileAvatarFile } from '../../lib/avatarHelper';
 import { generateStudentParentCode } from '../../lib/firestoreService';
+import {
+  getAllowedSectionsForSchool,
+  isSriGowthamiClass10,
+  normalizeSectionForSchool,
+} from '../../lib/schoolSectionRules';
 import { getTranslations } from '../../lib/i18n';
 import { useStudyReminders } from '../../lib/studyReminders';
 import { AiEngineSelector } from '../AiEngineSelector';
@@ -49,6 +64,9 @@ import { PWAInstallButton } from '../PWAInstallButton';
 import { InteractiveStemSimulators } from '../InteractiveStemSimulators';
 import { MistakeVaultPanel } from '../MistakeVaultPanel';
 import { SpacedFlashcardDeck } from '../SpacedFlashcardDeck';
+import { ContentGenerationCentrePanel } from '../ContentGenerationCentrePanel';
+import { PersonalLibraryPanel } from '../PersonalLibraryPanel';
+import { PersonalLearningPanel } from '../PersonalLearningPanel';
 import { UserAvatar } from '../UserAvatar';
 import type {
   AccentColor,
@@ -65,6 +83,7 @@ import type {
   SubjectSyllabus,
   SupportedLanguage,
   ThemePreset,
+  TutorSession,
   UserProfile,
 } from '../../types/studySphere';
 
@@ -852,12 +871,40 @@ export const RevisionView: React.FC<RevisionViewProps> = ({
 interface NotesViewProps {
   profile: UserProfile;
   notes: StudyNote[];
+  syllabi?: SubjectSyllabus[];
+  exams?: ExamRecord[];
+  progressMap?: Record<string, ChapterProgress>;
+  mistakes?: MistakeVaultItem[];
+  tutorSessions?: TutorSession[];
   onSaveNote: (note: StudyNote, isNew: boolean) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
+  onOpenSection?: (section: 'exams' | 'tutor' | 'videos' | 'results') => void;
+  onStartTopicTutor?: (subject: string, prompt: string) => void;
+  onOpenExamCentre?: (subject: string, chapters: string[]) => void;
 }
 
-export const NotesView: React.FC<NotesViewProps> = ({ profile, notes, onSaveNote, onDeleteNote }) => {
-  const [tab, setTab] = useState<'notes' | 'formulas' | 'flashcards'>('notes');
+export const NotesView: React.FC<NotesViewProps> = ({
+  profile,
+  notes,
+  syllabi = [],
+  exams = [],
+  progressMap = {},
+  mistakes = [],
+  tutorSessions = [],
+  onSaveNote,
+  onDeleteNote,
+  onOpenSection,
+  onStartTopicTutor,
+  onOpenExamCentre,
+}) => {
+  const [tab, setTab] = useState<'library' | 'content_centre' | 'personal_learning' | 'notes' | 'formulas' | 'flashcards'>('library');
+  const [defaultSimpleEnglish] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ss_simple_english') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [search, setSearch] = useState('');
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState(profile.subjects[0] || 'Mathematics');
@@ -918,11 +965,14 @@ export const NotesView: React.FC<NotesViewProps> = ({ profile, notes, onSaveNote
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           {(
             [
-              ['notes', 'Notes & Summaries'],
-              ['formulas', 'Formula Library'],
+              ['library', 'Personal Library'],
+              ['content_centre', 'AI Content Centre'],
+              ['personal_learning', 'Personal Learning'],
+              ['notes', 'Quick Notes'],
+              ['formulas', 'Formulas'],
               ['flashcards', 'Flashcards'],
             ] as const
           ).map(([id, label]) => (
@@ -930,7 +980,7 @@ export const NotesView: React.FC<NotesViewProps> = ({ profile, notes, onSaveNote
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap ${
                 tab === id ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
@@ -946,22 +996,57 @@ export const NotesView: React.FC<NotesViewProps> = ({ profile, notes, onSaveNote
         </div>
       )}
 
-      <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-        <input
-          type="text"
-          placeholder="Search notes, formulas, or subjects..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 pl-10 pr-4 py-2.5 text-sm"
+      {tab === 'library' && (
+        <PersonalLibraryPanel
+          profile={profile}
+          notes={notes}
+          exams={exams}
+          tutorSessions={tutorSessions}
+          onSaveNote={onSaveNote}
+          onDeleteNote={onDeleteNote}
+          onOpenSection={onOpenSection}
         />
-      </div>
+      )}
+
+      {tab === 'content_centre' && (
+        <ContentGenerationCentrePanel
+          profile={profile}
+          syllabi={syllabi}
+          onSaveNote={onSaveNote}
+          onOpenExamCentre={onOpenExamCentre}
+          defaultSimpleEnglish={defaultSimpleEnglish}
+        />
+      )}
+
+      {tab === 'personal_learning' && (
+        <PersonalLearningPanel
+          profile={profile}
+          syllabi={syllabi}
+          exams={exams}
+          progressMap={progressMap}
+          mistakes={mistakes}
+          onStartTopicTutor={onStartTopicTutor}
+        />
+      )}
+
+      {(tab === 'notes' || tab === 'formulas' || tab === 'flashcards') && (
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            placeholder="Search notes, formulas, or subjects..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 pl-10 pr-4 py-2.5 text-sm"
+          />
+        </div>
+      )}
 
       {tab === 'notes' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 ss-surface-notebook p-3 sm:p-4">
           <form
             onSubmit={handleAddNote}
-            className="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-5 space-y-3 h-fit"
+            className="lg:col-span-4 rounded-2xl border border-indigo-200/70 dark:border-slate-800 bg-white/85 dark:bg-slate-900/75 p-5 space-y-3 h-fit"
           >
             <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
               <Plus className="w-4 h-4 text-indigo-500" />
@@ -1071,7 +1156,7 @@ export const NotesView: React.FC<NotesViewProps> = ({ profile, notes, onSaveNote
       )}
 
       {tab === 'flashcards' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 ss-surface-flashcards p-3 sm:p-4">
           {flashcardDecks.length === 0 ? (
             <p className="text-sm text-slate-500 col-span-3">
               Generate flashcards in My AI Study Companion or create a note with flashcards.
@@ -1269,6 +1354,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSignOut,
 }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'appearance' | 'alerts' | 'security'>('profile');
   const [savedToast, setSavedToast] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [sectionDraft, setSectionDraft] = useState(profile.section || 'A');
@@ -1283,6 +1369,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [movieCharDraft, setMovieCharDraft] = useState(profile.favoriteMovieCharacter || '');
   const [copiedParentCode, setCopiedParentCode] = useState(false);
   const [notifMessage, setNotifMessage] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [securityBusy, setSecurityBusy] = useState<'verify' | 'reset' | 'password' | 'refresh' | null>(null);
+  const [securityNotice, setSecurityNotice] = useState<string | null>(null);
+  const [securityError, setSecurityError] = useState<string | null>(null);
+  const [emailVerifiedLive, setEmailVerifiedLive] = useState<boolean>(
+    () => Boolean(auth.currentUser?.emailVerified)
+  );
   const [platformStatus, setPlatformStatus] = useState<{
     ok?: boolean;
     aiConfigured?: boolean;
@@ -1318,6 +1412,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     void loadPlatformStatus();
   }, []);
+
+  useEffect(() => {
+    setEmailVerifiedLive(Boolean(!isDemoMode && auth.currentUser?.emailVerified));
+  }, [profile.uid, isDemoMode]);
 
   const {
     reminders,
@@ -1382,19 +1480,133 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     await safeUpdate({ subjects: next });
   };
 
+  const activeAuthUser = !isDemoMode ? auth.currentUser : null;
+  const authProviders = activeAuthUser?.providerData?.map((p) => p.providerId) || [];
+  const hasPasswordProvider = authProviders.includes('password');
+  const hasGoogleProvider = authProviders.includes('google.com');
+
+  const handleRefreshVerification = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    setSecurityBusy('refresh');
+    setSecurityError(null);
+    setSecurityNotice(null);
+    try {
+      await user.reload();
+      await user.getIdToken(true);
+      const verified = Boolean(auth.currentUser?.emailVerified);
+      setEmailVerifiedLive(verified);
+      setSecurityNotice(
+        verified
+          ? 'Email verified! Your profile sync and full account permissions are now active.'
+          : 'Still awaiting email verification. Check your inbox (and spam folder) and click the link.'
+      );
+    } catch (err) {
+      setSecurityError(err instanceof Error ? err.message : 'Unable to refresh verification status.');
+    } finally {
+      setSecurityBusy(null);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const user = auth.currentUser;
+    if (!user || !user.email) return;
+    setSecurityBusy('verify');
+    setSecurityError(null);
+    setSecurityNotice(null);
+    try {
+      await sendEmailVerification(user);
+      setSecurityNotice(`Verification email sent to ${user.email}. Click the link, then tap "Refresh Status".`);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/too-many-requests') {
+        setSecurityError('Too many verification requests. Please wait a few minutes and try again.');
+      } else {
+        setSecurityError(err instanceof Error ? err.message : 'Unable to send verification email.');
+      }
+    } finally {
+      setSecurityBusy(null);
+    }
+  };
+
+  const handleSendResetEmail = async () => {
+    const user = auth.currentUser;
+    const email = user?.email || profile.email;
+    if (!email) return;
+    setSecurityBusy('reset');
+    setSecurityError(null);
+    setSecurityNotice(null);
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setSecurityNotice(`Password reset link sent to ${email}. Check your inbox and spam folder.`);
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/too-many-requests') {
+        setSecurityError('Too many reset requests. Please wait a few minutes before retrying.');
+      } else {
+        setSecurityError(err instanceof Error ? err.message : 'Unable to send password reset email.');
+      }
+    } finally {
+      setSecurityBusy(null);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const user = auth.currentUser;
+    if (!user) return;
+    setSecurityError(null);
+    setSecurityNotice(null);
+    if (newPassword.length < 6) {
+      setSecurityError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setSecurityError('Passwords do not match.');
+      return;
+    }
+    setSecurityBusy('password');
+    try {
+      await updatePassword(user, newPassword);
+      setNewPassword('');
+      setConfirmPassword('');
+      setSecurityNotice('Password updated successfully.');
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/requires-recent-login') {
+        setSecurityError(
+          'For your security, please sign out and sign back in first, then change your password (or use "Send Password Reset Email").'
+        );
+      } else if (code === 'auth/weak-password') {
+        setSecurityError('Choose a stronger password with at least 6 characters.');
+      } else {
+        setSecurityError(err instanceof Error ? err.message : 'Unable to update password.');
+      }
+    } finally {
+      setSecurityBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            {t.sections.settingsTitle}
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {t.sections.settingsDesc}
-          </p>
-        </div>
-        <PWAInstallButton />
-      </div>
+      <PageHeader
+        title={t.sections.settingsTitle}
+        description={t.sections.settingsDesc}
+        actions={<PWAInstallButton />}
+      />
+
+      <WorkspaceTabs
+        variant="segmented"
+        ariaLabel="Settings categories"
+        activeId={settingsTab}
+        onChange={setSettingsTab}
+        tabs={[
+          { id: 'profile', label: 'Profile & Academics', icon: User },
+          { id: 'appearance', label: 'Appearance & Language', icon: Palette },
+          { id: 'alerts', label: 'Reminders & Alerts', icon: BellRing },
+          { id: 'security', label: 'Account & Security', icon: Shield },
+        ]}
+      />
 
       {savedToast && (
         <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-700 dark:text-emerald-300">
@@ -1408,6 +1620,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
+      {settingsTab === 'profile' && (
+        <div className="space-y-6">
       {/* Optional Profile Picture */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
@@ -1550,19 +1764,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <label className="block text-xs text-slate-500 mb-1">{t.sectionLabel}</label>
-            <input
-              type="text"
-              value={sectionDraft}
-              onChange={(e) => setSectionDraft(e.target.value.toUpperCase())}
-              onBlur={() => {
-                const cleaned = sectionDraft.trim().toUpperCase() || 'A';
-                setSectionDraft(cleaned);
-                if (cleaned !== (profile.section || 'A')) {
-                  void safeUpdate({ section: cleaned });
-                }
-              }}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-            />
+            {isSriGowthamiClass10(profile.schoolId, profile.schoolName, profile.classLevel) ? (
+              <select
+                value={normalizeSectionForSchool(profile.section, profile.schoolId, profile.schoolName, profile.classLevel)}
+                onChange={(e) => {
+                  const nextSec = e.target.value;
+                  setSectionDraft(nextSec);
+                  void safeUpdate({ section: nextSec });
+                }}
+                className="w-full rounded-lg border border-indigo-400/60 dark:border-indigo-500/60 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-semibold"
+              >
+                {getAllowedSectionsForSchool(profile.schoolId, profile.schoolName, profile.classLevel).map((sec) => (
+                  <option key={sec} value={sec}>
+                    Section {sec}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={sectionDraft}
+                onChange={(e) => setSectionDraft(e.target.value.toUpperCase())}
+                onBlur={() => {
+                  const cleaned = sectionDraft.trim().toUpperCase() || 'A';
+                  setSectionDraft(cleaned);
+                  if (cleaned !== (profile.section || 'A')) {
+                    void safeUpdate({ section: cleaned });
+                  }
+                }}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+              />
+            )}
           </div>
         </div>
 
@@ -1738,7 +1970,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </section>
+        </div>
+      )}
 
+      {settingsTab === 'appearance' && (
+        <div className="space-y-6">
       {/* Theme & Display Customization */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 space-y-5">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
@@ -1801,6 +2037,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <option value="sm">Compact</option>
               <option value="base">Standard</option>
               <option value="lg">Large</option>
+              <option value="xl">Extra Large</option>
             </select>
           </div>
         </div>
@@ -1845,6 +2082,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) => void updateTheme({ reducedMotion: e.target.checked })}
             />
             Reduce Animations &amp; Motion
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              defaultChecked={
+                typeof window !== 'undefined' &&
+                localStorage.getItem('ss_high_contrast') === 'true'
+              }
+              onChange={(e) => {
+                const enabled = e.target.checked;
+                try {
+                  localStorage.setItem('ss_high_contrast', enabled ? 'true' : 'false');
+                } catch {
+                  // Ignore
+                }
+                if (typeof document !== 'undefined') {
+                  document.documentElement.setAttribute('data-high-contrast', enabled ? 'true' : 'false');
+                }
+              }}
+            />
+            High Contrast Display Mode
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              defaultChecked={
+                typeof window !== 'undefined' &&
+                localStorage.getItem('ss_simple_english') === 'true'
+              }
+              onChange={(e) => {
+                try {
+                  localStorage.setItem('ss_simple_english', e.target.checked ? 'true' : 'false');
+                } catch {
+                  // Ignore
+                }
+              }}
+            />
+            Simple English AI Explanations (Default)
           </label>
         </div>
       </section>
@@ -1948,14 +2223,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
             Allow Parent Progress Summary (Never shares private AI Study Companion chats)
           </label>
-          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={profile.leaderboardVisible !== false}
-              onChange={(e) => void safeUpdate({ leaderboardVisible: e.target.checked })}
-            />
-            Show My Scholar Rank &amp; Digital Avatar on Classroom Leaderboards
-          </label>
+          <div className="inline-flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+            <Shield className="w-3.5 h-3.5" />
+            Public Classroom &amp; School Rankings: Enabled (everyone visible to everyone)
+          </div>
         </div>
 
         {profile.role === 'student' && (() => {
@@ -2002,7 +2273,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           );
         })()}
       </section>
+        </div>
+      )}
 
+      {settingsTab === 'alerts' && (
+        <div className="space-y-6">
       {/* Study Reminders & Notifications */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2098,6 +2373,156 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </span>
           </div>
         </div>
+      </section>
+        </div>
+      )}
+
+      {settingsTab === 'security' && (
+        <div className="space-y-6">
+      {/* Account Security & Recovery */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+            <Lock className="w-4 h-4 text-indigo-500" />
+            Account Security &amp; Recovery
+          </div>
+          {activeAuthUser && (
+            <span
+              className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
+                emailVerifiedLive
+                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {emailVerifiedLive ? 'Email Verified' : 'Verification Pending'}
+            </span>
+          )}
+        </div>
+
+        {isDemoMode || !activeAuthUser ? (
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            You are currently browsing in Guest / Demo Mode. Sign in with Google or an email account to manage email verification, password recovery, and cloud profile sync.
+          </p>
+        ) : (
+          <div className="space-y-5">
+            {securityNotice && (
+              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                {securityNotice}
+              </div>
+            )}
+            {securityError && (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-600 dark:text-rose-300">
+                {securityError}
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <MailCheck className={`w-4 h-4 shrink-0 mt-0.5 ${emailVerifiedLive ? 'text-emerald-500' : 'text-amber-500'}`} />
+                <div className="text-xs min-w-0">
+                  <div className="font-semibold text-slate-900 dark:text-white truncate">
+                    {activeAuthUser.email || profile.email || 'Signed-in account'}
+                  </div>
+                  <p className="text-slate-500 dark:text-slate-400 mt-0.5">
+                    {emailVerifiedLive
+                      ? 'Verified account. Full cloud profile updates and school features are enabled.'
+                      : 'Verify your email address so Study Sphere security rules allow profile updates and cloud sync.'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    Sign-in method:{' '}
+                    {hasGoogleProvider && hasPasswordProvider
+                      ? 'Google + Email & Password'
+                      : hasGoogleProvider
+                      ? 'Google Sign-In'
+                      : hasPasswordProvider
+                      ? 'Email & Password'
+                      : 'Connected Account'}
+                  </p>
+                </div>
+              </div>
+              {!emailVerifiedLive && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={securityBusy !== null}
+                    onClick={() => void handleResendVerification()}
+                    className="rounded-lg bg-amber-600 hover:bg-amber-500 px-3 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {securityBusy === 'verify' ? 'Sending...' : 'Resend Verification Email'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={securityBusy !== null}
+                    onClick={() => void handleRefreshVerification()}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {securityBusy === 'refresh' ? 'Checking...' : 'Refresh Status'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {hasPasswordProvider ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-3">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Change Password
+                  </div>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="New password (min 6 characters)"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Confirm new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={securityBusy !== null || !newPassword || !confirmPassword}
+                    className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {securityBusy === 'password' ? 'Updating...' : 'Update Password'}
+                  </button>
+                </form>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-4 flex flex-col justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Forgot Your Current Password?
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      Send a secure Firebase password reset link directly to{' '}
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {activeAuthUser.email || profile.email}
+                      </span>
+                      .
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={securityBusy !== null}
+                    onClick={() => void handleSendResetEmail()}
+                    className="w-fit rounded-lg border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {securityBusy === 'reset' ? 'Sending...' : 'Send Password Reset Email'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                This account signs in through Google. Password changes and recovery are managed in your Google Account security settings.
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Student Safety, DPDP Privacy Rights & Live Platform Status */}
@@ -2207,6 +2632,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </section>
+        </div>
+      )}
     </div>
   );
 };

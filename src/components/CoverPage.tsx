@@ -17,8 +17,11 @@ import { LANGUAGE_OPTIONS } from '../data/verifiedSyllabi';
 import { getTranslations } from '../lib/i18n';
 import { filterSchoolsByQuery, mergeUniqueSchools, searchLiveIndianSchools } from '../lib/schoolDirectory';
 import { AnimatedBackdrop } from './AnimatedBackdrop';
+import { EmailAuthModal } from './EmailAuthModal';
+import { PrivacyPolicyModal } from './PrivacyPolicyModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RulesBoardSection } from './RulesBoardModal';
+import { SchoolRegistrationAndAdminModal } from './SchoolRegistrationAndAdminModal';
 import { STUDY_SPHERE_MOTTO, StudySphereLogo, StudySphereLogoMark } from './StudySphereLogo';
 import type { School, SupportedLanguage } from '../types/studySphere';
 
@@ -58,6 +61,9 @@ export const CoverPage: React.FC<CoverPageProps> = ({
   const [schoolQuery, setSchoolQuery] = useState('');
   const [liveSchools, setLiveSchools] = useState<School[]>([]);
   const [liveSources, setLiveSources] = useState<{ title: string; uri: string }[]>([]);
+  const [emailAuthOpen, setEmailAuthOpen] = useState(false);
+  const [schoolPortalOpen, setSchoolPortalOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [searchingLive, setSearchingLive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const lastAutoQueryRef = useRef('');
@@ -126,10 +132,10 @@ export const CoverPage: React.FC<CoverPageProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen ss-canvas bg-slate-50 dark:bg-[#050814] text-slate-900 dark:text-slate-100 flex flex-col">
-      <AnimatedBackdrop preset="cosmic" isDark />
+    <div className="relative min-h-screen ss-canvas ss-surface-auth text-slate-900 dark:text-slate-100 flex flex-col">
+      <AnimatedBackdrop preset="cosmic" variant="auth" />
       {/* Top 3-Zone Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#050814]/82 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b ss-surface-header">
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-8">
           <div className="flex items-center gap-2.5 min-w-0">
             {isInsideApp && onReturnToDashboard && (
@@ -302,6 +308,21 @@ export const CoverPage: React.FC<CoverPageProps> = ({
                       {t.auth.exploreDemo}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setEmailAuthOpen(true)}
+                    className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl ss-glass-subtle border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Email Login / Register
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSchoolPortalOpen(true)}
+                    className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl ss-glass-subtle border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Building2 className="w-4 h-4 text-indigo-500" />
+                    Register School
+                  </button>
                   <div className="sm:hidden flex">
                     <PWAInstallButton />
                   </div>
@@ -471,9 +492,9 @@ export const CoverPage: React.FC<CoverPageProps> = ({
           </div>
         </section>
 
-        {/* Public Study Sphere Rules Board (Visible to Everyone) */}
+        {/* Public Study Sphere Optional Study Guide (Visible to Everyone) */}
         <RulesBoardSection
-          title="Study Sphere Rules & Daily Discipline (For Every Student)"
+          title="Study Sphere Optional Study Guide (Learn at Your Own Pace)"
           onStartLongAnswers={onStartQuizNow}
         />
 
@@ -611,6 +632,41 @@ export const CoverPage: React.FC<CoverPageProps> = ({
           )}
         </section>
       </main>
+
+      <footer className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <div>
+          <strong className="text-slate-700 dark:text-slate-200">Study Sphere</strong> · Learn. Prepare. Create. Achieve. · Created by D V Sathwik
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setSchoolPortalOpen(true)}
+            className="hover:text-indigo-600 dark:hover:text-indigo-400 font-medium cursor-pointer"
+          >
+            School Registration
+          </button>
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="hover:text-indigo-600 dark:hover:text-indigo-400 font-medium cursor-pointer"
+          >
+            Privacy Policy &amp; Data Safety
+          </button>
+        </div>
+      </footer>
+
+      <EmailAuthModal
+        open={emailAuthOpen}
+        onClose={() => setEmailAuthOpen(false)}
+        onGoogleSignIn={onGoogleSignIn}
+        onOpenPrivacy={() => setPrivacyOpen(true)}
+      />
+      <SchoolRegistrationAndAdminModal
+        open={schoolPortalOpen}
+        isOwner={false}
+        onClose={() => setSchoolPortalOpen(false)}
+      />
+      <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>
   );
 };

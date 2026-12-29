@@ -32,18 +32,44 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               </h2>
             </div>
             <p className="text-sm text-slate-600 dark:text-slate-400 break-words">
-              {this.state.message.startsWith('{')
-                ? 'A database permission or network check failed. Please verify you are signed in with a verified account.'
-                : this.state.message}
+              {/quota exceeded|resource-exhausted|free daily/i.test(this.state.message)
+                ? 'Firestore database quota limit reached for today. Daily free-tier quota resets at midnight Pacific.'
+                : this.state.message.startsWith('{')
+                  ? 'A database permission or network check failed. Please verify you are signed in with a verified account.'
+                  : this.state.message}
             </p>
-            <button
-              type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Try Again
-            </button>
+            <div className="mt-5 flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: '' })}
+                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Try Again
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if ('serviceWorker' in navigator) {
+                      const regs = await navigator.serviceWorker.getRegistrations();
+                      await Promise.all(regs.map((r) => r.unregister()));
+                    }
+                    if ('caches' in window) {
+                      const keys = await caches.keys();
+                      await Promise.all(keys.map((k) => caches.delete(k)));
+                    }
+                    window.sessionStorage.removeItem('ss_last_auto_reload_ms');
+                  } catch {
+                    // Ignore cleanup failures
+                  }
+                  window.location.reload();
+                }}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                Clear Cache &amp; Reload
+              </button>
+            </div>
           </div>
         </div>
       );

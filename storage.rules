@@ -1,0 +1,86 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isSafeId(segment) {
+      return segment is string && segment.matches('^[a-zA-Z0-9_-]{1,128}$');
+    }
+
+    function isAllowedImage() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif)')
+        && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    function isAllowedAudio() {
+      return request.resource.contentType.matches('audio/(mpeg|mp3|wav|ogg|webm|mp4|aac|x-m4a)')
+        && request.resource.size <= 15 * 1024 * 1024;
+    }
+
+    function isAllowedDocument() {
+      return (
+        request.resource.contentType == 'application/pdf'
+        || request.resource.contentType == 'text/plain'
+        || request.resource.contentType == 'text/csv'
+        || request.resource.contentType == 'application/json'
+        || request.resource.contentType == 'application/msword'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      ) && request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    // Chat attachments uploaded by Study Sphere members (matches src/lib/chatMedia.ts)
+    match /chatMedia/{userId}/{scope}/{fileName} {
+      allow read: if isSignedIn() && isSafeId(userId);
+      allow create, update: if isVerifiedUser()
+        && isOwner(userId)
+        && isSafeId(scope)
+        && (isAllowedImage() || isAllowedAudio() || isAllowedDocument());
+      allow delete: if isVerifiedUser() && isOwner(userId);
+    }
+
+    // Private study files, notes attachments, and textbooks per user
+    match /studyFiles/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId);
+      allow create, update: if isVerifiedUser()
+        && isOwner(userId)
+        && (isAllowedImage() || isAllowedAudio() || isAllowedDocument());
+      allow delete: if isVerifiedUser() && isOwner(userId);
+    }
+
+    // Student answer sheet uploads for AI / teacher evaluation
+    match /answerSheets/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId);
+      allow create, update: if isVerifiedUser()
+        && isOwner(userId)
+        && (isAllowedImage() || isAllowedDocument());
+      allow delete: if isVerifiedUser() && isOwner(userId);
+    }
+
+    // Studio projects (presentations, designs, comics, documents, mind maps)
+    match /studioProjects/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId);
+      allow create, update: if isVerifiedUser()
+        && isOwner(userId)
+        && (isAllowedImage() || isAllowedAudio() || isAllowedDocument());
+      allow delete: if isVerifiedUser() && isOwner(userId);
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -71,8 +71,15 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-[#070B16] dark:text-slate-100 antialiased">
-    <div id="root"></div>
+  <body class="bg-slate-50 text-slate-900 dark:bg-[#070B16] dark:text-slate-100 antialiased" style="background:#070B16;color:#f1f5f9;">
+    <div id="root">
+      <div data-boot-placeholder="1" style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;text-align:center;padding:24px;">
+        <div>
+          <div style="font-size:22px;font-weight:700;margin-bottom:8px;">Study Sphere</div>
+          <div style="font-size:13px;color:#94a3b8;">Loading your workspace...</div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

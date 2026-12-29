@@ -56,14 +56,20 @@ export type CompetitiveMode = 'None' | 'JEE' | 'NEET' | 'Foundation' | 'CUET' | 
 
 export type NavSectionId =
   | 'dashboard'
-  | 'studio'
+  | 'comics'
   | 'ecosystem'
+  | 'labverse'
+  | 'education'
+  | 'innovation'
+  | 'discovery'
+  | 'intelligence'
   | 'rewards'
   | 'arena'
   | 'planner'
   | 'syllabus'
   | 'pyqs'
   | 'exams'
+  | 'exam_prep'
   | 'results'
   | 'tutor'
   | 'videos'
@@ -86,7 +92,7 @@ export type ThemePreset =
   | 'sunset'
   | 'minimal';
 export type AccentColor = 'indigo' | 'sky' | 'emerald' | 'amber' | 'violet' | 'rose';
-export type FontSizePref = 'sm' | 'base' | 'lg';
+export type FontSizePref = 'sm' | 'base' | 'lg' | 'xl';
 export type CustomBackgroundMode = 'scene' | 'gradient' | 'image';
 export type CustomBackgroundPattern = 'none' | 'grid' | 'dots' | 'stars';
 
@@ -1440,4 +1446,357 @@ export interface ChapterNotebookRecord {
   updatedAt?: unknown;
 }
 
+// =========================================================================
+// PART 54 – ADVANCED AI COMICS & DIGITAL STORYTELLING ECOSYSTEM TYPES
+// =========================================================================
+
+export type ComicGenre =
+  | 'sci_fi'
+  | 'mystery'
+  | 'historical'
+  | 'fantasy'
+  | 'everyday_school'
+  | 'superhero_edu'
+  | 'adventure';
+
+export type ComicPageLayout = '2x2' | 'strip_3' | 'hero_plus_2' | 'splash_1' | 'split_2';
+
+export type ComicBackgroundTheme =
+  | 'lab_day'
+  | 'space_cosmos'
+  | 'city_dusk'
+  | 'library_warm'
+  | 'forest_bright'
+  | 'ancient_temple'
+  | 'ocean_deep'
+  | 'stage_spotlight'
+  | 'notebook_grid';
+
+export type ComicBubbleKind = 'speech' | 'thought' | 'shout' | 'whisper';
+
+export type ComicTransitionEffect = 'cut' | 'fade' | 'slide_left' | 'zoom_in';
+export type ComicMotionEffect = 'none' | 'ken_burns' | 'pan_right' | 'pulse' | 'shake';
+export type ComicSfxKind = 'none' | 'pop' | 'whoosh' | 'chime' | 'zap' | 'thunder' | 'sparkle';
+
+export type ComicShareVisibility = 'private' | 'school' | 'public_reviewed';
+export type ComicPublishStatus = 'draft' | 'pending_review' | 'approved' | 'needs_revision' | 'published';
+
+export interface ComicCharacterTrait {
+  id: string;
+  name: string;
+  role: string;
+  backstory: string;
+  relationships: string;
+  hairColor: string;
+  skinTone: string;
+  outfitColor: string;
+  accentColor: string;
+  accessory: 'none' | 'glasses' | 'cape' | 'lab_goggles' | 'scarf' | 'headband' | 'crown';
+  personalityVoice: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+}
+
+export interface ComicUniverseLocation {
+  id: string;
+  name: string;
+  description: string;
+  backgroundTheme: ComicBackgroundTheme;
+}
+
+export interface ComicUniverseTimelineEvent {
+  id: string;
+  eraOrStep: string;
+  title: string;
+  detail: string;
+}
+
+export interface ComicUniverse {
+  id: string;
+  uid: string;
+  name: string;
+  tagline: string;
+  worldDescription: string;
+  genre: ComicGenre;
+  storyRules: string[];
+  locations: ComicUniverseLocation[];
+  timeline: ComicUniverseTimelineEvent[];
+  characters: ComicCharacterTrait[];
+  linkedBookIds: string[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ComicSpeechBubble {
+  id: string;
+  speaker: string;
+  text: string;
+  kind: ComicBubbleKind;
+  xPct: number; // 10..90
+  yPct: number; // 12..82
+  tailDir: 'left' | 'right' | 'center';
+}
+
+export interface ComicPanel {
+  id: string;
+  slotIndex: number;
+  title: string;
+  sceneDescription: string;
+  backgroundTheme: ComicBackgroundTheme;
+  characterNames: string[];
+  mood: 'curious' | 'excited' | 'dramatic' | 'calm' | 'triumphant' | 'surprised';
+  caption: string;
+  sfxText: string;
+  sfxSound: ComicSfxKind;
+  bubbles: ComicSpeechBubble[];
+  narrationText: string;
+  durationSec: number;
+  transition: ComicTransitionEffect;
+  motion: ComicMotionEffect;
+  customImageKey?: string; // Stored in IndexedDB to stay under Firestore 1MB limit
+  factCheckNote?: string;
+}
+
+export interface ComicPage {
+  id: string;
+  pageNumber: number;
+  chapterNumber: number;
+  chapterTitle: string;
+  layout: ComicPageLayout;
+  panels: ComicPanel[];
+}
+
+export interface ComicChapterMeta {
+  chapterNumber: number;
+  title: string;
+  summary: string;
+  learningObjective: string;
+}
+
+export interface ComicVersionSnapshot {
+  versionId: string;
+  label: string;
+  savedAtMs: number;
+  title: string;
+  pageCount: number;
+  snapshotJson: string;
+}
+
+export interface ComicBranchChoice {
+  id: string;
+  label: string;
+  nextNodeId: string;
+  isConceptCheckpoint?: boolean;
+  educationalFeedback?: string;
+  isOptimal?: boolean;
+}
+
+export interface ComicBranchNode {
+  id: string;
+  title: string;
+  sceneText: string;
+  backgroundTheme: ComicBackgroundTheme;
+  speaker: string;
+  dialogue: string;
+  questionPrompt?: string;
+  choices: ComicBranchChoice[];
+  isEnding?: boolean;
+  endingKind?: 'mastery' | 'alternate' | 'retry';
+  learningTakeaway?: string;
+}
+
+export interface ComicBranchingStory {
+  title: string;
+  startNodeId: string;
+  nodes: ComicBranchNode[];
+  generatedAtMs: number;
+}
+
+export interface ComicTranslationPack {
+  language: SupportedLanguage;
+  translatedTitle: string;
+  translatedIntro: string;
+  translatedEnding: string;
+  panelTranslations: Record<
+    string,
+    {
+      caption: string;
+      narrationText: string;
+      sfxText: string;
+      bubbles: Array<{ id: string; text: string }>;
+    }
+  >;
+  vocabulary: Array<{ term: string; translation: string; meaning: string }>;
+  generatedAtMs: number;
+}
+
+export interface ComicLearningBundle {
+  summary: string;
+  studyNotes: string[];
+  revisionSheet: string[];
+  mindMapRoot: {
+    label: string;
+    children: Array<{ label: string; detail: string; subItems?: string[] }>;
+  };
+  flashcards: Array<{ front: string; back: string; tag: string }>;
+  quiz: Array<{
+    id: string;
+    question: string;
+    options: string[];
+    correctAnswer: string;
+    explanation: string;
+  }>;
+  presentationSlides: Array<{
+    slideNumber: number;
+    title: string;
+    bullets: string[];
+    speakerNote: string;
+  }>;
+  generatedAtMs: number;
+}
+
+export interface ComicQualityCheckItem {
+  category: 'character_consistency' | 'continuity' | 'proofreading' | 'fact_accuracy' | 'visual_readability';
+  label: string;
+  status: 'pass' | 'warning' | 'issue';
+  score: number;
+  finding: string;
+  suggestedFix: string;
+  panelId?: string;
+}
+
+export interface ComicQualityReport {
+  overallScore: number;
+  summary: string;
+  checks: ComicQualityCheckItem[];
+  checkedAtMs: number;
+}
+
+export interface ComicGenerationLogEntry {
+  id: string;
+  operation: string;
+  status: 'ok' | 'error' | 'rate_limited';
+  message: string;
+  timestampMs: number;
+}
+
+export interface ComicBookRecord {
+  id: string;
+  uid: string;
+  authorName: string;
+  schoolId?: string;
+  board: string;
+  classLevel: ClassLevel;
+  subject: string;
+  chapterTitle: string;
+  topicFocus?: string;
+  title: string;
+  subtitle: string;
+  coverTheme: ComicBackgroundTheme;
+  coverDescription: string;
+  genre: ComicGenre;
+  language: SupportedLanguage;
+  universeId?: string;
+  universeName?: string;
+  introduction: string;
+  endingNote: string;
+  tableOfContents: Array<{ chapterNumber: number; title: string; startPage: number }>;
+  chapters: ComicChapterMeta[];
+  pages: ComicPage[];
+  branchingStory?: ComicBranchingStory;
+  translations?: Partial<Record<SupportedLanguage, ComicTranslationPack>>;
+  learningBundle?: ComicLearningBundle;
+  qualityReport?: ComicQualityReport;
+  shareVisibility: ComicShareVisibility;
+  publishStatus: ComicPublishStatus;
+  teacherFeedback?: string;
+  reviewedBy?: string;
+  copyrightNotice: string;
+  ownershipDeclaration: string;
+  isFavorite?: boolean;
+  lastReadPage?: number;
+  generationErrors?: ComicGenerationLogEntry[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ComicCollectionFolder {
+  id: string;
+  name: string;
+  bookIds: string[];
+}
+
+export interface ComicCollectionState {
+  uid: string;
+  favoriteBookIds: string[];
+  readingHistory: Array<{ bookId: string; title: string; lastPage: number; totalPages: number; readAtMs: number }>;
+  folders: ComicCollectionFolder[];
+  updatedAtMs: number;
+}
+
+export interface PublishedComicRecord {
+  id: string;
+  bookId: string;
+  authorUid: string;
+  authorName: string;
+  schoolId?: string;
+  board: string;
+  classLevel: string;
+  subject: string;
+  chapterTitle: string;
+  title: string;
+  subtitle: string;
+  coverTheme: ComicBackgroundTheme;
+  coverDescription: string;
+  genre: ComicGenre;
+  language: SupportedLanguage;
+  pageCount: number;
+  copyrightNotice: string;
+  status: 'pending_review' | 'approved' | 'needs_revision' | 'published';
+  teacherFeedback?: string;
+  reviewedBy?: string;
+  recognitionTags?: string[];
+  previewJson: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface ComicChallengeRecord {
+  id: string;
+  title: string;
+  theme: string;
+  description: string;
+  subjectFocus: string;
+  monthLabel: string;
+  status: 'active' | 'judging' | 'archived';
+  createdBy: string;
+  createdAtMs: number;
+}
+
+export interface ComicChallengeEntry {
+  id: string;
+  challengeId: string;
+  bookId: string;
+  bookTitle: string;
+  studentUid: string;
+  studentName: string;
+  schoolId?: string;
+  classLevel: string;
+  subject: string;
+  status: 'submitted' | 'reviewed' | 'featured';
+  creativityScore?: number;
+  accuracyScore?: number;
+  teacherNote?: string;
+  awardLabel?: string;
+  submittedAtMs: number;
+}
+
+export interface ComicCapabilitiesResponse {
+  ok: boolean;
+  aiTextAvailable: boolean;
+  ttsAvailable: boolean;
+  clientAnimationExportAvailable: boolean;
+  serverRasterImageGenAvailable: boolean;
+  serverCloudVideoGenAvailable: boolean;
+  textModel: string;
+  notes: string[];
+}
 

@@ -12,6 +12,7 @@ interface AnimatedBackdropProps {
   isDark?: boolean;
   uid?: string;
   themePreferences?: Partial<ThemePreferences>;
+  variant?: 'default' | 'auth' | 'splash';
 }
 
 interface StarParticle {
@@ -77,10 +78,26 @@ const PRESET_PALETTES: Record<ThemePreset, { dark: [string, string, string]; lig
 
 export const AnimatedBackdrop: React.FC<AnimatedBackdropProps> = ({
   preset = 'cosmic',
-  isDark = true,
+  isDark: isDarkProp,
   uid,
   themePreferences,
+  variant = 'default',
 }) => {
+  const [docIsDark, setDocIsDark] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return true;
+    return document.documentElement.classList.contains('dark');
+  });
+
+  useEffect(() => {
+    if (isDarkProp !== undefined || typeof document === 'undefined') return;
+    const sync = () => setDocIsDark(document.documentElement.classList.contains('dark'));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, [isDarkProp]);
+
+  const isDark = isDarkProp ?? docIsDark;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [uploadedWallpaper, setUploadedWallpaper] = useState<string>(() => loadCustomWallpaperDataUrl(uid));
 
@@ -403,9 +420,21 @@ export const AnimatedBackdrop: React.FC<AnimatedBackdropProps> = ({
       {/* Moving Cosmic Nebula Orbs & Observatory Rings */}
       {showParticles && (
         <>
-          <div className="ss-aurora-orb ss-aurora-orb-1" />
-          <div className="ss-aurora-orb ss-aurora-orb-2" />
-          <div className="ss-aurora-orb ss-aurora-orb-3" />
+          <div
+            className={`ss-aurora-orb ss-aurora-orb-1 ${
+              variant === 'auth' || variant === 'splash' ? 'opacity-100' : isDark ? 'opacity-90' : 'opacity-65'
+            }`}
+          />
+          <div
+            className={`ss-aurora-orb ss-aurora-orb-2 ${
+              variant === 'auth' || variant === 'splash' ? 'opacity-95' : isDark ? 'opacity-85' : 'opacity-60'
+            }`}
+          />
+          <div
+            className={`ss-aurora-orb ss-aurora-orb-3 ${
+              variant === 'auth' || variant === 'splash' ? 'opacity-95' : isDark ? 'opacity-85' : 'opacity-58'
+            }`}
+          />
 
           {/* Top-Right Rotating Ringed Cosmic Planet & Orbit */}
           <svg

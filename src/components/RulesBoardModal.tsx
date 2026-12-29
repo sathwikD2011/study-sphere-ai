@@ -1,7 +1,6 @@
 import React from 'react';
 import { BookOpenCheck, Flame, Lock, ShieldAlert, Target, X } from 'lucide-react';
 import {
-  DAILY_LONG_ANSWER_MINIMUM,
   STUDY_SPHERE_RULES,
   type StudySphereRule,
 } from '../lib/dailyRulesEngine';
@@ -49,20 +48,19 @@ export const RulesBoardSection: React.FC<{
   todayLongCount?: number;
   onStartLongAnswers?: () => void;
   title?: string;
-}> = ({ todayLongCount, onStartLongAnswers, title = 'Study Sphere Rules & Daily Discipline' }) => {
+}> = ({ todayLongCount, onStartLongAnswers, title = 'Optional Study Guide & Fair Play' }) => {
   const hasCount = typeof todayLongCount === 'number';
-  const metToday = hasCount && todayLongCount >= DAILY_LONG_ANSWER_MINIMUM;
 
   return (
     <section
       id="study-sphere-rules"
-      className="ss-glass-panel rounded-2xl p-4 sm:p-6 space-y-4 border border-rose-500/25"
+      className="ss-glass-panel rounded-2xl p-4 sm:p-6 space-y-4 border border-emerald-500/25"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
             <ShieldAlert className="w-3.5 h-3.5" />
-            Visible to All Students &amp; Visitors · Fair Play &amp; Daily Mastery Rules
+            Study at Your Own Pace · Zero Compulsory Daily Rules or Penalties
           </div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-0.5">
             {title}
@@ -70,15 +68,9 @@ export const RulesBoardSection: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {hasCount && (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold tabular-nums ${
-                metToday
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-              }`}
-            >
-              Today&apos;s Long Answers: {todayLongCount} / {DAILY_LONG_ANSWER_MINIMUM}
+          {hasCount && todayLongCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 text-xs font-bold tabular-nums">
+              Long Answers Practiced Today: {todayLongCount}
             </span>
           )}
           {onStartLongAnswers && (
@@ -88,7 +80,7 @@ export const RulesBoardSection: React.FC<{
               className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl ss-btn-primary px-3.5 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <BookOpenCheck className="w-3.5 h-3.5" />
-              Practice 2 Long Answers
+              Optional Long-Answer Practice
             </button>
           )}
         </div>
@@ -145,7 +137,7 @@ export const RulesBoardModal: React.FC<{
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-rose-500" />
             <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Official Study Sphere Student Rules
+              Study Sphere Learning Guide
             </h2>
           </div>
           <button
@@ -168,7 +160,7 @@ export const RulesBoardModal: React.FC<{
                 }
               : undefined
           }
-          title="Every Student Follows These 4 Core Rules"
+          title="Flexible Learning — Study Whenever You Choose"
         />
       </div>
     </div>

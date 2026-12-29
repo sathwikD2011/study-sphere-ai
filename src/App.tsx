@@ -4,9 +4,11 @@ import {
   Award,
   Bell,
   BellRing,
+  BookImage,
   BookOpen,
   Bot,
   Calendar,
+  ChevronDown,
   ClipboardCheck,
   Compass,
   FileSearch,
@@ -14,19 +16,24 @@ import {
   Film,
   FlaskConical,
   Gamepad2,
+  Globe,
   GraduationCap,
   Home,
   Layers,
+  Library,
   LifeBuoy,
   Lock,
   LogIn,
   Menu,
+  Microscope,
   Moon,
   Orbit,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
+  Search,
   Settings,
-  ShieldAlert,
   Sparkles,
   Sun,
   Trophy,
@@ -44,8 +51,16 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HelpBoxModal, type HelpBoxTab } from './components/HelpBoxModal';
 import { LevelUpOverlay } from './components/LevelUpOverlay';
 import { OpeningSplash } from './components/OpeningSplash';
+import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import { RulesBoardModal } from './components/RulesBoardModal';
+import { SchoolRegistrationAndAdminModal } from './components/SchoolRegistrationAndAdminModal';
+import { UniversalSearchModal } from './components/UniversalSearchModal';
+const InteractiveLearningStudioView = lazy(() =>
+  import('./components/views/InteractiveLearningStudioView').then((m) => ({
+    default: m.InteractiveLearningStudioView,
+  }))
+);
 import { STUDY_SPHERE_MOTTO, StudySphereLogo, StudySphereLogoMark } from './components/StudySphereLogo';
 import {
   StudySphereNotificationDock,
@@ -81,14 +96,32 @@ const PyqDashboardView = lazy(() =>
 const TutorView = lazy(() =>
   import('./components/views/TutorAndVideosView').then((m) => ({ default: m.TutorView }))
 );
-const VideosView = lazy(() =>
-  import('./components/views/TutorAndVideosView').then((m) => ({ default: m.VideosView }))
+const StudioEcosystemView = lazy(() =>
+  import('./components/views/StudioEcosystemView').then((m) => ({ default: m.StudioEcosystemView }))
 );
-const ResearchStudioView = lazy(() =>
-  import('./components/views/ResearchStudioView').then((m) => ({ default: m.ResearchStudioView }))
+const ComicsStudioView = lazy(() =>
+  import('./components/views/ComicsStudioView').then((m) => ({ default: m.ComicsStudioView }))
 );
 const InteractiveEcosystemView = lazy(() =>
   import('./components/views/InteractiveEcosystemView').then((m) => ({ default: m.InteractiveEcosystemView }))
+);
+const LabverseView = lazy(() =>
+  import('./components/views/LabverseView').then((m) => ({ default: m.LabverseView }))
+);
+const UniversalEducationView = lazy(() =>
+  import('./components/views/UniversalEducationView').then((m) => ({ default: m.UniversalEducationView }))
+);
+const InnovationEcosystemView = lazy(() =>
+  import('./components/views/InnovationEcosystemView').then((m) => ({ default: m.InnovationEcosystemView }))
+);
+const LearningIntelligenceView = lazy(() =>
+  import('./components/views/LearningIntelligenceView').then((m) => ({ default: m.LearningIntelligenceView }))
+);
+const ExamPrepCentreView = lazy(() =>
+  import('./components/views/ExamPrepCentreView').then((m) => ({ default: m.ExamPrepCentreView }))
+);
+const DiscoveryUniverseView = lazy(() =>
+  import('./components/views/DiscoveryUniverseView').then((m) => ({ default: m.DiscoveryUniverseView }))
 );
 const CommunityView = lazy(() =>
   import('./components/views/CommunityAndLeaderboardView').then((m) => ({ default: m.CommunityView }))
@@ -133,21 +166,14 @@ import {
   getSyllabiForStudent,
 } from './data/verifiedSyllabi';
 import { auth, googleProvider } from './lib/firebase';
-import {
-  computeMissedLongAnswerPenalty,
-  getDailyLongAnswerCount,
-  markLongAnswerPenaltyApplied,
-} from './lib/dailyRulesEngine';
+import { getDailyLongAnswerCount } from './lib/dailyRulesEngine';
 import {
   CURRENT_XP_RESET_EPOCH,
-  applyLongAnswerPenalty,
-  applyMissedStreakPenalty,
   approveOrRejectSchoolMember,
   buildClassRoomId,
   buildSectionRoomId,
   claimXpReward,
   computeLevelFromXp,
-  computeMissedStreakPenalty,
   computeStreakUpdate,
   createOrUpdateUserProfile,
   deleteMyAccountData,
@@ -181,6 +207,9 @@ import {
   subscribeToAcademicYearPeers,
   subscribeToSchoolMembers,
   subscribeToSchoolPeers,
+  subscribeToUserClaims,
+  subscribeToUserProfile,
+  subscribeToUserSubcollection,
   syncStudentProgressSummaryAndInvite,
   unlinkChildFromParent,
   updateUserPresence,
@@ -224,6 +253,7 @@ import {
 } from './lib/notificationService';
 import {
   applyPendingQueueToWorkspace,
+  clearPreResetOfflineActions,
   enqueueSyncAction,
   flushOfflineSyncQueue,
   getPendingActionCount,
@@ -231,6 +261,8 @@ import {
   loadWorkspaceSnapshot,
   saveWorkspaceSnapshot,
 } from './lib/offlineSyncQueue';
+import { bindNativeAndroidLifecycle, initNativeAndroidChrome } from './lib/capacitorBridge';
+import { normalizeSectionForSchool } from './lib/schoolSectionRules';
 import { isSoundMuted, setSoundMuted } from './lib/gameAudio';
 import {
   isStudySphereOwner,
@@ -277,27 +309,73 @@ import type {
   UserProfile,
 } from './types/studySphere';
 
-const NAV_ITEMS: Array<{ id: NavSectionId; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'dashboard', icon: Home },
-  { id: 'arena', icon: Gamepad2 },
-  { id: 'rewards', icon: Sparkles },
-  { id: 'planner', icon: Calendar },
-  { id: 'syllabus', icon: BookOpen },
-  { id: 'studio', icon: FlaskConical },
-  { id: 'ecosystem', icon: Orbit },
-  { id: 'pyqs', icon: FileSearch },
-  { id: 'exams', icon: ClipboardCheck },
-  { id: 'results', icon: FileText },
-  { id: 'tutor', icon: Bot },
-  { id: 'videos', icon: Film },
-  { id: 'community', icon: Users },
-  { id: 'notifications', icon: Bell },
-  { id: 'leaderboards', icon: Trophy },
-  { id: 'revision', icon: RefreshCw },
-  { id: 'notes', icon: Layers },
-  { id: 'achievements', icon: Award },
-  { id: 'settings', icon: Settings },
+type NavPillarId = 'learn' | 'prepare' | 'studios' | 'community' | 'progress';
+
+const NAV_PILLARS: Array<{
+  id: NavPillarId;
+  label: string;
+  items: Array<{ id: NavSectionId; icon: React.ComponentType<{ className?: string }> }>;
+}> = [
+  {
+    id: 'learn',
+    label: 'MY LEARNING',
+    items: [
+      { id: 'education', icon: GraduationCap },
+      { id: 'intelligence', icon: Bot },
+      { id: 'syllabus', icon: BookOpen },
+      { id: 'planner', icon: Calendar },
+      { id: 'revision', icon: RefreshCw },
+    ],
+  },
+  {
+    id: 'studios',
+    label: 'LABS & DISCOVERY',
+    items: [
+      { id: 'labverse', icon: Microscope },
+      { id: 'discovery', icon: Globe },
+      { id: 'innovation', icon: Compass },
+      { id: 'ecosystem', icon: Orbit },
+      { id: 'videos', icon: Film },
+      { id: 'comics', icon: BookImage },
+    ],
+  },
+  {
+    id: 'prepare',
+    label: 'EXAMINATION CENTRE',
+    items: [
+      { id: 'exam_prep', icon: Layers },
+      { id: 'exams', icon: ClipboardCheck },
+      { id: 'pyqs', icon: FileSearch },
+      { id: 'results', icon: FileText },
+    ],
+  },
+  {
+    id: 'community',
+    label: 'STUDY ROOMS',
+    items: [
+      { id: 'community', icon: Users },
+      { id: 'leaderboards', icon: Trophy },
+      { id: 'arena', icon: Gamepad2 },
+      { id: 'rewards', icon: Sparkles },
+    ],
+  },
+  {
+    id: 'progress',
+    label: 'ANALYTICS & SETTINGS',
+    items: [
+      { id: 'achievements', icon: Award },
+      { id: 'notifications', icon: Bell },
+      { id: 'settings', icon: Settings },
+    ],
+  },
 ];
+
+function findPillarForSection(section: NavSectionId): NavPillarId | null {
+  for (const pillar of NAV_PILLARS) {
+    if (pillar.items.some((item) => item.id === section)) return pillar.id;
+  }
+  return null;
+}
 
 function StudySphereShell({
   onSyncUidChange,
@@ -321,6 +399,36 @@ function StudySphereShell({
   const [sectionHistory, setSectionHistory] = useState<NavSectionId[]>([]);
   const [showCoverPage, setShowCoverPage] = useState(false);
   const [examFocusLocked, setExamFocusLocked] = useState(false);
+  const [openPillars, setOpenPillars] = useState<Record<NavPillarId, boolean>>({
+    learn: true,
+    prepare: false,
+    studios: true,
+    community: false,
+    progress: false,
+  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ss_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ss_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  }, []);
+
+  const togglePillar = useCallback((pillarId: NavPillarId) => {
+    setOpenPillars((prev) => ({ ...prev, [pillarId]: !prev[pillarId] }));
+  }, []);
 
   const setActiveSection = useCallback((next: NavSectionId) => {
     setActiveSectionRaw((prev) => {
@@ -329,6 +437,10 @@ function StudySphereShell({
       }
       return next;
     });
+    const matched = findPillarForSection(next);
+    if (matched) {
+      setOpenPillars((prev) => (prev[matched] ? prev : { ...prev, [matched]: true }));
+    }
   }, []);
 
   const canGoBack = showCoverPage || sectionHistory.length > 0 || activeSection !== 'dashboard';
@@ -347,12 +459,86 @@ function StudySphereShell({
       setActiveSectionRaw('dashboard');
     }
   }, [examFocusLocked, showCoverPage, sectionHistory, activeSection]);
-  const [splashTimerDone, setSplashTimerDone] = useState(false);
   const [splashExiting, setSplashExiting] = useState(false);
   const [hasEnteredApp, setHasEnteredApp] = useState(false);
   const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [bgModalOpen, setBgModalOpen] = useState(false);
+  const [schoolPortalOpen, setSchoolPortalOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const onOutside = (event: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(event.target as Node)) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    const onEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHeaderMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [headerMenuOpen]);
+
+  const nativeBackStateRef = useRef<{
+    mobileMenuOpen: boolean;
+    bgModalOpen: boolean;
+    examFocusLocked: boolean;
+    canGoBack: boolean;
+    handleGoBack: () => void;
+  }>({
+    mobileMenuOpen: false,
+    bgModalOpen: false,
+    examFocusLocked: false,
+    canGoBack: false,
+    handleGoBack: () => {},
+  });
+
+  useEffect(() => {
+    nativeBackStateRef.current = {
+      mobileMenuOpen,
+      bgModalOpen,
+      examFocusLocked,
+      canGoBack,
+      handleGoBack,
+    };
+  }, [mobileMenuOpen, bgModalOpen, examFocusLocked, canGoBack, handleGoBack]);
+
+  useEffect(() => {
+    void initNativeAndroidChrome();
+    return bindNativeAndroidLifecycle({
+      onBack: () => {
+        const s = nativeBackStateRef.current;
+        if (s.examFocusLocked) return true;
+        if (s.bgModalOpen) {
+          setBgModalOpen(false);
+          return true;
+        }
+        if (s.mobileMenuOpen) {
+          setMobileMenuOpen(false);
+          return true;
+        }
+        if (s.canGoBack) {
+          s.handleGoBack();
+          return true;
+        }
+        return false;
+      },
+      onResume: () => {
+        window.dispatchEvent(new Event('focus'));
+      },
+      onNetworkOnline: () => {
+        window.dispatchEvent(new Event('online'));
+      },
+    });
+  }, []);
   const [uiLanguage, setUiLanguage] = useState<SupportedLanguage>(() => {
     try {
       const saved = localStorage.getItem('ss_preferred_lang');
@@ -403,6 +589,10 @@ function StudySphereShell({
   const latestClaimsRef = useRef<AchievementClaim[]>([]);
   const latestMistakeVaultRef = useRef<MistakeVaultItem[]>([]);
   const rewardClaimChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const inFlightRewardClaimsRef = useRef<number>(0);
+  const inFlightClaimKeysRef = useRef<Set<string>>(new Set());
+  const lastAutoRefreshMsRef = useRef<number>(0);
+  const [ledgerRefreshTick, setLedgerRefreshTick] = useState<number>(0);
 
   useEffect(() => {
     latestProfileRef.current = profile;
@@ -510,9 +700,8 @@ function StudySphereShell({
   } | null>(null);
   const [prefillTutor, setPrefillTutor] = useState<{ subject: string; prompt: string } | null>(null);
   const [activeReminderAlert, setActiveReminderAlert] = useState<ReminderAlert | null>(null);
-  const [streakPenaltyNotice, setStreakPenaltyNotice] = useState<string | null>(null);
-  const [longAnswerPenaltyNotice, setLongAnswerPenaltyNotice] = useState<string | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [universalSearchOpen, setUniversalSearchOpen] = useState(false);
 
   // Real-time Notifications & Red Badges state
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -618,7 +807,26 @@ function StudySphereShell({
     html.setAttribute('data-font-size', prefs?.fontSize || 'base');
     html.setAttribute('data-dyslexia', prefs?.dyslexiaFont ? 'true' : 'false');
     html.setAttribute('data-reduced-motion', prefs?.reducedMotion ? 'true' : 'false');
+    try {
+      html.setAttribute(
+        'data-high-contrast',
+        localStorage.getItem('ss_high_contrast') === 'true' ? 'true' : 'false'
+      );
+    } catch {
+      html.setAttribute('data-high-contrast', 'false');
+    }
   }, [profile?.themePreferences]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setUniversalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const isDemoModeRef = useRef(isDemoMode);
   useEffect(() => {
@@ -730,7 +938,53 @@ function StudySphereShell({
     [notifications]
   );
 
-  const unreadOtherNotifCount = Math.max(0, unreadNotifCount - unreadChatCount);
+  const unreadExamNotifCount = useMemo(
+    () =>
+      notifications.filter(
+        (n) => !n.isRead && (n.category === 'exam' || n.category === 'evaluation')
+      ).length,
+    [notifications]
+  );
+
+  const unreadPlannerNotifCount = useMemo(
+    () => notifications.filter((n) => !n.isRead && n.category === 'planner').length,
+    [notifications]
+  );
+
+  const unreadDiscoveryNotifCount = useMemo(
+    () =>
+      notifications.filter(
+        (n) => !n.isRead && (n.category === 'material' || n.category === 'video')
+      ).length,
+    [notifications]
+  );
+
+  const unreadOtherNotifCount = Math.max(
+    0,
+    unreadNotifCount -
+      unreadChatCount -
+      unreadExamNotifCount -
+      unreadPlannerNotifCount -
+      unreadDiscoveryNotifCount
+  );
+
+  const getNavBadgeCount = useCallback(
+    (id: NavSectionId): number => {
+      if (id === 'notifications') return unreadOtherNotifCount;
+      if (id === 'community') return unreadChatCount;
+      if (id === 'exams') return unreadExamNotifCount;
+      if (id === 'planner') return unreadPlannerNotifCount;
+      if (id === 'discovery') return unreadDiscoveryNotifCount;
+      return 0;
+    },
+    [
+      unreadOtherNotifCount,
+      unreadChatCount,
+      unreadExamNotifCount,
+      unreadPlannerNotifCount,
+      unreadDiscoveryNotifCount,
+    ]
+  );
 
   useEffect(() => {
     syncAppBadgeAndFavicon(unreadNotifCount);
@@ -766,6 +1020,35 @@ function StudySphereShell({
       await markAllNotificationsReadInStore(profile.uid, unreadIds);
     }
   }, [profile?.uid, isDemoMode, notifications]);
+
+  useEffect(() => {
+    if (activeSection !== 'notifications' || !profile?.uid) return;
+    const unreadNonChatIds = notifications
+      .filter(
+        (n) =>
+          !n.isRead &&
+          n.category !== 'direct_chat' &&
+          n.category !== 'section_chat' &&
+          n.category !== 'class_chat'
+      )
+      .map((n) => n.id);
+    if (unreadNonChatIds.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const idSet = new Set(unreadNonChatIds);
+      const now = Date.now();
+      setNotifications((prev) => {
+        const next = prev.map((n) =>
+          idSet.has(n.id) ? { ...n, isRead: true, readAtMs: now } : n
+        );
+        if (isDemoMode) saveDemoNotifications(profile.uid, next);
+        return next;
+      });
+      if (!isDemoMode) {
+        void markAllNotificationsReadInStore(profile.uid, unreadNonChatIds);
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [activeSection, profile?.uid, isDemoMode, notifications]);
 
   const handleClearNotifHistory = useCallback(async () => {
     if (!profile?.uid) return;
@@ -875,11 +1158,6 @@ function StudySphereShell({
     }
   }, [activeSection, examFocusLocked]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSplashTimerDone(true), 2100);
-    return () => window.clearTimeout(timer);
-  }, []);
-
   const dismissOpeningSplash = () => {
     if (hasEnteredApp || splashExiting) return;
     setSplashExiting(true);
@@ -887,12 +1165,6 @@ function StudySphereShell({
       setHasEnteredApp(true);
     }, 280);
   };
-
-  useEffect(() => {
-    if (splashTimerDone && authReady && !loadingWorkspace && !hasEnteredApp) {
-      dismissOpeningSplash();
-    }
-  }, [splashTimerDone, authReady, loadingWorkspace, hasEnteredApp]);
 
   const hydrateFromOfflineSnapshot = async (uid: string, fallbackProfile?: UserProfile) => {
     const rawSnap = await loadWorkspaceSnapshot(uid);
@@ -912,49 +1184,40 @@ function StudySphereShell({
         : null
     );
     if (!baseSnap) return null;
-    const merged = await applyPendingQueueToWorkspace(uid, baseSnap);
-    const epochProfile: UserProfile =
-      merged.profile.xpResetEpoch !== CURRENT_XP_RESET_EPOCH
+    const isEpochReset = baseSnap.profile.xpResetEpoch !== CURRENT_XP_RESET_EPOCH;
+    if (isEpochReset) {
+      await clearPreResetOfflineActions(uid).catch(() => undefined);
+    }
+    const merged = await applyPendingQueueToWorkspace(
+      uid,
+      isEpochReset
         ? {
-            ...merged.profile,
-            level: computeLevelFromXp(merged.profile.xp || 0),
-            xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+            ...baseSnap,
+            profile: {
+              ...baseSnap.profile,
+              xp: 0,
+              weeklyXp: 0,
+              monthlyXp: 0,
+              level: 1,
+              sphereCoins: 0,
+              lifetimeCoinsEarned: 0,
+              streakDays: 0,
+              lastStudyDate: '',
+              xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+            },
+            progressMap: {},
+            claims: [],
           }
-        : merged.profile;
-    const calc = computeMissedStreakPenalty(epochProfile);
-    let effectiveProfile: UserProfile = calc.shouldPenalize
-      ? {
-          ...epochProfile,
-          xp: calc.newXp,
-          weeklyXp: calc.newWeeklyXp,
-          monthlyXp: calc.newMonthlyXp,
-          level: calc.newLevel,
-          streakDays: 0,
-          lastStreakPenaltyDate: calc.today,
-        }
-      : epochProfile;
-    if (calc.shouldPenalize) {
-      setStreakPenaltyNotice(
-        calc.penaltyXp > 0
-          ? `You missed ${calc.daysMissed} day${calc.daysMissed > 1 ? 's' : ''} and lost your study streak, so ${calc.penaltyXp} XP was deducted. Complete a goal or quiz today to restart your streak!`
-          : `You missed ${calc.daysMissed} day${calc.daysMissed > 1 ? 's' : ''} and lost your study streak. Complete a goal or quiz today to start a fresh streak!`
-      );
-    }
-
-    const longCalc = computeMissedLongAnswerPenalty(uid, effectiveProfile, merged.exams);
-    if (longCalc.shouldPenalize) {
-      effectiveProfile = {
-        ...effectiveProfile,
-        xp: longCalc.newXp,
-        weeklyXp: longCalc.newWeeklyXp,
-        monthlyXp: longCalc.newMonthlyXp,
-        level: longCalc.newLevel,
-      };
-      markLongAnswerPenaltyApplied(uid, longCalc.checkedDate);
-      setLongAnswerPenaltyNotice(
-        `You completed ${longCalc.completedYesterday}/2 required long-answer questions yesterday (${longCalc.checkedDate}), so ${longCalc.penaltyXp} XP was deducted. Practice at least 2 long-answer questions today!`
-      );
-    }
+        : baseSnap
+    );
+    const effectiveProfile: UserProfile = {
+      ...merged.profile,
+      xp: Math.max(0, Math.round(Number(merged.profile.xp) || 0)),
+      weeklyXp: Math.max(0, Math.round(Number(merged.profile.weeklyXp) || 0)),
+      monthlyXp: Math.max(0, Math.round(Number(merged.profile.monthlyXp) || 0)),
+      level: computeLevelFromXp(Math.max(0, Math.round(Number(merged.profile.xp) || 0))),
+      xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+    };
     setProfile(effectiveProfile);
     setProgressMap(merged.progressMap);
     setStudyPlans(merged.studyPlans);
@@ -979,12 +1242,19 @@ function StudySphereShell({
         return;
       }
 
+      const isEpochReset = loadedProfile.xpResetEpoch !== CURRENT_XP_RESET_EPOCH;
+      let activeLoadedProfile = loadedProfile;
+      if (isEpochReset) {
+        await clearPreResetOfflineActions(uid).catch(() => undefined);
+        activeLoadedProfile = await ensureUserXpResetEpoch(loadedProfile);
+      }
+
       // Kick off background sync without stalling initial workspace paint
       void flushOfflineSyncQueue(uid).catch(() => undefined);
 
-      const shouldLoadSchool = Boolean(loadedProfile.schoolId && loadedProfile.schoolId !== DEMO_SCHOOL.id);
-      const isTeacherRole = loadedProfile.role === 'teacher' || loadedProfile.role === 'school_admin';
-      const isParentRole = loadedProfile.role === 'parent';
+      const shouldLoadSchool = Boolean(activeLoadedProfile.schoolId && activeLoadedProfile.schoolId !== DEMO_SCHOOL.id);
+      const isTeacherRole = activeLoadedProfile.role === 'teacher' || activeLoadedProfile.role === 'school_admin';
+      const isParentRole = activeLoadedProfile.role === 'parent';
       const [
         progList,
         planList,
@@ -1054,7 +1324,10 @@ function StudySphereShell({
       latestMistakeVaultRef.current = mergedMistakes;
       setMistakeVault(mergedMistakes);
 
-      if (coinTxList.length > 0) {
+      if (isEpochReset) {
+        setTransactions([]);
+        setClaims([]);
+      } else if (coinTxList.length > 0) {
         setTransactions([...coinTxList].sort((a, b) => b.createdAtMs - a.createdAtMs));
       }
       if (certList.length > 0) {
@@ -1072,25 +1345,40 @@ function StudySphereShell({
       }
 
       const map: Record<string, ChapterProgress> = {};
-      for (const p of progList) {
-        map[p.chapterId] = p;
+      if (!isEpochReset) {
+        for (const p of progList) {
+          map[p.chapterId] = p;
+        }
       }
-      const needsEpochMigration =
-        loadedProfile.xpResetEpoch !== CURRENT_XP_RESET_EPOCH ||
-        loadedProfile.level !== computeLevelFromXp(loadedProfile.xp || 0);
-      const epochProfile: UserProfile = needsEpochMigration
+      const needsLevelRepair =
+        !isEpochReset &&
+        activeLoadedProfile.level !== computeLevelFromXp(activeLoadedProfile.xp || 0);
+      const epochProfile: UserProfile = isEpochReset
         ? {
-            ...loadedProfile,
-            xp: Math.max(0, Math.round(Number(loadedProfile.xp) || 0)),
-            weeklyXp: Math.max(0, Math.round(Number(loadedProfile.weeklyXp) || 0)),
-            monthlyXp: Math.max(0, Math.round(Number(loadedProfile.monthlyXp) || 0)),
-            level: computeLevelFromXp(loadedProfile.xp || 0),
+            ...activeLoadedProfile,
+            xp: 0,
+            weeklyXp: 0,
+            monthlyXp: 0,
+            level: 1,
+            sphereCoins: 0,
+            lifetimeCoinsEarned: 0,
+            streakDays: 0,
+            lastStudyDate: '',
             xpResetEpoch: CURRENT_XP_RESET_EPOCH,
           }
-        : loadedProfile;
+        : needsLevelRepair
+          ? {
+              ...activeLoadedProfile,
+              xp: Math.max(0, Math.round(Number(activeLoadedProfile.xp) || 0)),
+              weeklyXp: Math.max(0, Math.round(Number(activeLoadedProfile.weeklyXp) || 0)),
+              monthlyXp: Math.max(0, Math.round(Number(activeLoadedProfile.monthlyXp) || 0)),
+              level: computeLevelFromXp(activeLoadedProfile.xp || 0),
+              xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+            }
+          : activeLoadedProfile;
 
-      if (needsEpochMigration) {
-        void ensureUserXpResetEpoch(loadedProfile).catch(() => undefined);
+      if (needsLevelRepair) {
+        void ensureUserXpResetEpoch(activeLoadedProfile).catch(() => undefined);
       }
 
       const baseSnap = await applyPendingQueueToWorkspace(uid, {
@@ -1101,67 +1389,43 @@ function StudySphereShell({
         exams: examList,
         notes: noteList,
         tutorSessions: sessionList,
-        claims: claimList,
+        claims: isEpochReset ? [] : claimList,
         savedAt: Date.now(),
       });
 
-      const streakCalc = computeMissedStreakPenalty(baseSnap.profile);
-      let effectiveProfile: UserProfile = streakCalc.shouldPenalize
-        ? {
-            ...baseSnap.profile,
-            xp: streakCalc.newXp,
-            weeklyXp: streakCalc.newWeeklyXp,
-            monthlyXp: streakCalc.newMonthlyXp,
-            level: streakCalc.newLevel,
-            streakDays: 0,
-            lastStreakPenaltyDate: streakCalc.today,
-          }
-        : baseSnap.profile;
-
-      if (streakCalc.shouldPenalize) {
-        void applyMissedStreakPenalty(uid, baseSnap.profile).catch(() => undefined);
-        setStreakPenaltyNotice(
-          streakCalc.penaltyXp > 0
-            ? `You missed ${streakCalc.daysMissed} day${streakCalc.daysMissed > 1 ? 's' : ''} and lost your study streak, so ${streakCalc.penaltyXp} XP was deducted. Complete a goal or quiz today to restart your streak!`
-            : `You missed ${streakCalc.daysMissed} day${streakCalc.daysMissed > 1 ? 's' : ''} and lost your study streak. Complete a goal or quiz today to start a fresh streak!`
-        );
+      const normalizedSection = normalizeSectionForSchool(
+        baseSnap.profile.section,
+        baseSnap.profile.schoolId,
+        baseSnap.profile.schoolName,
+        baseSnap.profile.classLevel
+      );
+      const effectiveProfile: UserProfile = {
+        ...baseSnap.profile,
+        section: normalizedSection,
+        leaderboardVisible: true,
+      };
+      if (normalizedSection !== baseSnap.profile.section) {
+        void createOrUpdateUserProfile(effectiveProfile, false).catch(() => undefined);
       }
 
-      const longPenaltyCalc = computeMissedLongAnswerPenalty(uid, effectiveProfile, baseSnap.exams);
-      if (longPenaltyCalc.shouldPenalize) {
-        void applyLongAnswerPenalty(uid, longPenaltyCalc).catch(() => undefined);
-        markLongAnswerPenaltyApplied(uid, longPenaltyCalc.checkedDate);
-        effectiveProfile = {
-          ...effectiveProfile,
-          xp: longPenaltyCalc.newXp,
-          weeklyXp: longPenaltyCalc.newWeeklyXp,
-          monthlyXp: longPenaltyCalc.newMonthlyXp,
-          level: longPenaltyCalc.newLevel,
-        };
-        setLongAnswerPenaltyNotice(
-          `You completed ${longPenaltyCalc.completedYesterday}/2 required long-answer questions yesterday (${longPenaltyCalc.checkedDate}), so ${longPenaltyCalc.penaltyXp} XP was deducted. Practice at least 2 long-answer questions today!`
-        );
+      // Run claim-XP integrity check asynchronously in background (never decreases XP within the same epoch)
+      if (!isEpochReset) {
+        void recoverResetXpFromClaims(effectiveProfile, baseSnap.claims)
+          .then((recovered) => {
+            if (recovered.xp > effectiveProfile.xp) {
+              setProfile((prev) => {
+                if (!prev || prev.uid !== uid || prev.xp >= recovered.xp) return prev;
+                const updatedP = { ...prev, ...recovered };
+                latestProfileRef.current = updatedP;
+                return updatedP;
+              });
+            }
+          })
+          .catch(() => undefined);
       }
-
-      // Run claim-XP integrity check asynchronously in background
-      void recoverResetXpFromClaims(effectiveProfile, baseSnap.claims)
-        .then((recovered) => {
-          if (recovered.xp > effectiveProfile.xp) {
-            setProfile((prev) => {
-              if (!prev || prev.uid !== uid || prev.xp >= recovered.xp) return prev;
-              const updatedP = { ...prev, ...recovered };
-              latestProfileRef.current = updatedP;
-              return updatedP;
-            });
-          }
-        })
-        .catch(() => undefined);
       const recoveredProfile = effectiveProfile;
 
-      const lbUpdated =
-        recoveredProfile.xp !== loadedProfile.xp ||
-        streakCalc.shouldPenalize ||
-        longPenaltyCalc.shouldPenalize;
+      const lbUpdated = recoveredProfile.xp !== loadedProfile.xp || normalizedSection !== loadedProfile.section;
       const nextLbList = lbUpdated
         ? lbList.map((entry) =>
             entry.uid === uid
@@ -1247,18 +1511,50 @@ function StudySphereShell({
               latestProfileRef.current = latestProfile;
               return latestProfile;
             }
-            const safeXp = Math.max(prev.xp || 0, latestProfile.xp || 0);
+            const remoteMatchesEpoch = latestProfile.xpResetEpoch === CURRENT_XP_RESET_EPOCH;
+            if (!remoteMatchesEpoch) {
+              // Remote profile is still on an old epoch — force reset instead of merging old XP/coins
+              const resetLocal: UserProfile = {
+                ...prev,
+                xp: 0,
+                weeklyXp: 0,
+                monthlyXp: 0,
+                level: 1,
+                sphereCoins: 0,
+                lifetimeCoinsEarned: 0,
+                streakDays: 0,
+                lastStudyDate: '',
+                xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+              };
+              latestProfileRef.current = resetLocal;
+              void ensureUserXpResetEpoch(latestProfile).catch(() => undefined);
+              return resetLocal;
+            }
+            const isNewerEpoch = prev.xpResetEpoch !== CURRENT_XP_RESET_EPOCH;
+            const safeXp = isNewerEpoch
+              ? Math.max(0, Math.round(Number(latestProfile.xp) || 0))
+              : Math.max(prev.xp || 0, latestProfile.xp || 0);
             const mergedProfile: UserProfile = {
               ...latestProfile,
               xp: safeXp,
-              weeklyXp: Math.max(prev.weeklyXp || 0, latestProfile.weeklyXp || 0),
-              monthlyXp: Math.max(prev.monthlyXp || 0, latestProfile.monthlyXp || 0),
+              weeklyXp: isNewerEpoch
+                ? Math.max(0, Math.round(Number(latestProfile.weeklyXp) || 0))
+                : Math.max(prev.weeklyXp || 0, latestProfile.weeklyXp || 0),
+              monthlyXp: isNewerEpoch
+                ? Math.max(0, Math.round(Number(latestProfile.monthlyXp) || 0))
+                : Math.max(prev.monthlyXp || 0, latestProfile.monthlyXp || 0),
               level: computeLevelFromXp(safeXp),
-              sphereCoins: Math.max(prev.sphereCoins || 0, latestProfile.sphereCoins || 0),
+              sphereCoins: isNewerEpoch
+                ? Math.max(0, Math.round(Number(latestProfile.sphereCoins) || 0))
+                : Math.max(prev.sphereCoins || 0, latestProfile.sphereCoins || 0),
+              lifetimeCoinsEarned: isNewerEpoch
+                ? Math.max(0, Math.round(Number(latestProfile.lifetimeCoinsEarned) || 0))
+                : Math.max(prev.lifetimeCoinsEarned || 0, latestProfile.lifetimeCoinsEarned || 0),
             };
             latestProfileRef.current = mergedProfile;
             return mergedProfile;
           });
+          setLedgerRefreshTick((t) => t + 1);
           const lb = await fetchLeaderboardProfiles(latestProfile.academicYear).catch(() => null);
           if (!cancelled && lb) setLeaderboard(lb);
         }
@@ -1270,6 +1566,261 @@ function StudySphereShell({
       cancelled = true;
     };
   }, [syncRefreshTick, firebaseUser, isDemoMode]);
+
+  // Real-time Firestore auto-refresh for authenticated user's profile, XP, claims & study workspace
+  const activeSyncedUid =
+    firebaseUser && !isDemoMode && profile?.uid === firebaseUser.uid ? firebaseUser.uid : null;
+  useEffect(() => {
+    if (!activeSyncedUid) return;
+    const uid = activeSyncedUid;
+
+    const unsubProfile = subscribeToUserProfile(
+      uid,
+      (remoteProfile) => {
+        if (!remoteProfile || remoteProfile.uid !== uid) return;
+        setProfile((prev) => {
+          if (!prev || prev.uid !== uid) {
+            latestProfileRef.current = remoteProfile;
+            return remoteProfile;
+          }
+          // Never decrease XP/coins from a stale remote snapshot within the same epoch;
+          // allow epoch rollover resets to take effect cleanly.
+          const remoteMatchesEpoch = remoteProfile.xpResetEpoch === CURRENT_XP_RESET_EPOCH;
+          if (!remoteMatchesEpoch) {
+            // Never let a pre-reset Firestore snapshot bring old XP/coins back on screen
+            void ensureUserXpResetEpoch(remoteProfile).catch(() => undefined);
+            const resetLocal: UserProfile = {
+              ...prev,
+              ...remoteProfile,
+              xp: 0,
+              weeklyXp: 0,
+              monthlyXp: 0,
+              level: 1,
+              sphereCoins: 0,
+              lifetimeCoinsEarned: 0,
+              streakDays: 0,
+              lastStudyDate: '',
+              xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+            };
+            latestProfileRef.current = resetLocal;
+            return resetLocal;
+          }
+          const isNewerEpoch = prev.xpResetEpoch !== CURRENT_XP_RESET_EPOCH;
+          const hasInFlight = inFlightRewardClaimsRef.current > 0;
+          const nextXp = isNewerEpoch
+            ? Math.max(0, Math.round(Number(remoteProfile.xp) || 0))
+            : Math.max(prev.xp || 0, Math.round(Number(remoteProfile.xp) || 0));
+          const nextWeekly = isNewerEpoch
+            ? Math.max(0, Math.round(Number(remoteProfile.weeklyXp) || 0))
+            : Math.max(prev.weeklyXp || 0, Math.round(Number(remoteProfile.weeklyXp) || 0));
+          const nextMonthly = isNewerEpoch
+            ? Math.max(0, Math.round(Number(remoteProfile.monthlyXp) || 0))
+            : Math.max(prev.monthlyXp || 0, Math.round(Number(remoteProfile.monthlyXp) || 0));
+          const nextCoins = isNewerEpoch
+            ? Math.max(0, Math.round(Number(remoteProfile.sphereCoins) || 0))
+            : Math.max(prev.sphereCoins ?? 0, Math.round(Number(remoteProfile.sphereCoins) || 0));
+          const nextLifetimeCoins = isNewerEpoch
+            ? Math.max(nextCoins, Math.round(Number(remoteProfile.lifetimeCoinsEarned) || 0))
+            : Math.max(
+                prev.lifetimeCoinsEarned ?? 0,
+                nextCoins,
+                Math.round(Number(remoteProfile.lifetimeCoinsEarned) || 0)
+              );
+          const mergedSchoolId = remoteProfile.schoolId ?? prev.schoolId;
+          const mergedSchoolName = remoteProfile.schoolName ?? prev.schoolName;
+          const mergedClass = remoteProfile.classLevel ?? prev.classLevel;
+          const mergedSection = normalizeSectionForSchool(
+            remoteProfile.section ?? prev.section,
+            mergedSchoolId,
+            mergedSchoolName,
+            mergedClass
+          );
+          const merged: UserProfile = {
+            ...prev,
+            ...remoteProfile,
+            section: mergedSection,
+            leaderboardVisible: true,
+            xp: nextXp,
+            weeklyXp: nextWeekly,
+            monthlyXp: nextMonthly,
+            level: computeLevelFromXp(nextXp),
+            sphereCoins: nextCoins,
+            lifetimeCoinsEarned: nextLifetimeCoins,
+            unlockedItemIds: Array.from(
+              new Set([...(remoteProfile.unlockedItemIds || []), ...(hasInFlight ? prev.unlockedItemIds || [] : [])])
+            ),
+          };
+          latestProfileRef.current = merged;
+          return merged;
+        });
+      },
+      () => undefined
+    );
+
+    const unsubClaims = subscribeToUserClaims(
+      uid,
+      (remoteClaims) => {
+        const pendingKeys = inFlightClaimKeysRef.current;
+        const map = new Map<string, AchievementClaim>();
+        for (const c of remoteClaims) {
+          if (c.claimKey) map.set(c.claimKey, c);
+        }
+        if (pendingKeys.size > 0) {
+          for (const localClaim of latestClaimsRef.current) {
+            if (localClaim.claimKey && pendingKeys.has(localClaim.claimKey) && !map.has(localClaim.claimKey)) {
+              map.set(localClaim.claimKey, localClaim);
+            }
+          }
+        }
+        const merged = Array.from(map.values());
+        latestClaimsRef.current = merged;
+        setClaims(merged);
+      },
+      () => undefined
+    );
+
+    const unsubProgress = subscribeToUserSubcollection<ChapterProgress>(
+      uid,
+      'syllabusProgress',
+      (items) => {
+        const map: Record<string, ChapterProgress> = {};
+        for (const item of items) {
+          if (item.chapterId) map[item.chapterId] = item;
+        }
+        setProgressMap(map);
+      },
+      300,
+      () => undefined
+    );
+
+    const unsubPlans = subscribeToUserSubcollection<StudyPlanItem>(
+      uid,
+      'studyPlans',
+      (items) => setStudyPlans(items),
+      200,
+      () => undefined
+    );
+
+    const unsubExams = subscribeToUserSubcollection<ExamRecord>(
+      uid,
+      'exams',
+      (items) => {
+        const toMs = (val: unknown): number => {
+          if (typeof val === 'number' && Number.isFinite(val)) return val;
+          if (typeof val === 'string') {
+            const parsed = Date.parse(val);
+            return Number.isFinite(parsed) ? parsed : 0;
+          }
+          if (val && typeof val === 'object' && 'seconds' in val && typeof (val as { seconds: unknown }).seconds === 'number') {
+            return (val as { seconds: number }).seconds * 1000;
+          }
+          return 0;
+        };
+        const sorted = [...items].sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
+        setExams(sorted);
+      },
+      200,
+      () => undefined
+    );
+
+    const unsubNotes = subscribeToUserSubcollection<StudyNote>(
+      uid,
+      'notes',
+      (items) => setNotes(items),
+      200,
+      () => undefined
+    );
+
+    const unsubLedger = subscribeToUserSubcollection<CoinTransaction>(
+      uid,
+      'coinLedger',
+      (items) => {
+        if (items.length > 0) {
+          setTransactions([...items].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)));
+        }
+      },
+      200,
+      () => undefined
+    );
+
+    const unsubCerts = subscribeToUserSubcollection<CertificateRecord>(
+      uid,
+      'certificates',
+      (items) => {
+        if (items.length > 0) {
+          setCertificates([...items].sort((a, b) => (b.issuedAtMs || 0) - (a.issuedAtMs || 0)));
+        }
+      },
+      100,
+      () => undefined
+    );
+
+    const unsubAdv = subscribeToUserSubcollection<AdventureProgressRecord>(
+      uid,
+      'adventureProgress',
+      (items) => {
+        if (items.length === 0) return;
+        const stageSet = new Set<string>();
+        const mergedStars: Record<string, number> = {};
+        for (const rec of items) {
+          for (const st of rec.completedStageIds || []) stageSet.add(st);
+          Object.assign(mergedStars, rec.starsByStage || {});
+        }
+        setCompletedStageIds(Array.from(stageSet));
+        setStarsByStage(mergedStars);
+      },
+      50,
+      () => undefined
+    );
+
+    return () => {
+      unsubProfile();
+      unsubClaims();
+      unsubProgress();
+      unsubPlans();
+      unsubExams();
+      unsubNotes();
+      unsubLedger();
+      unsubCerts();
+      unsubAdv();
+    };
+  }, [activeSyncedUid]);
+
+  // Auto-refresh server rewards ledger, offline sync queue & leaderboard on tab focus / reconnect (throttled, no polling)
+  useEffect(() => {
+    if (!activeSyncedUid) return;
+    const triggerRefresh = (force = false) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const now = Date.now();
+      if (!force && now - lastAutoRefreshMsRef.current < 15_000) return;
+      lastAutoRefreshMsRef.current = now;
+      setLedgerRefreshTick((t) => t + 1);
+      void flushOfflineSyncQueue(activeSyncedUid).catch(() => undefined);
+      const yr = latestProfileRef.current?.academicYear;
+      if (yr) {
+        void fetchLeaderboardProfiles(yr)
+          .then((lb) => {
+            if (lb) setLeaderboard(lb);
+          })
+          .catch(() => undefined);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) triggerRefresh(false);
+    };
+    const handleFocus = () => triggerRefresh(false);
+    const handleOnline = () => triggerRefresh(true);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [activeSyncedUid]);
 
   // Real-time online presence heartbeat (available vs offline status for classmates)
   useEffect(() => {
@@ -1396,11 +1947,22 @@ function StudySphereShell({
           }
         }
         const rawMsg = err instanceof Error ? err.message : 'Unable to load account profile.';
-        setAuthError(
-          rawMsg.startsWith('{')
-            ? 'Unable to load your profile due to a network or permission check. Please try signing in again.'
-            : rawMsg
-        );
+        const lowerMsg = rawMsg.toLowerCase();
+        if (lowerMsg.includes('quota exceeded') || lowerMsg.includes('resource-exhausted') || lowerMsg.includes('free daily')) {
+          setAuthError(
+            'Firestore database quota limit reached for today. Daily free-tier quota resets at midnight Pacific. You can try again later, continue in Demo Mode, or check your Firebase database usage.'
+          );
+        } else if (lowerMsg.includes('rate limit') || lowerMsg.includes('too many') || lowerMsg.includes('429')) {
+          setAuthError(
+            'Too many requests right now (rate limit exceeded). Please wait a minute and tap Retry.'
+          );
+        } else {
+          setAuthError(
+            rawMsg.startsWith('{')
+              ? 'Unable to load your profile due to a network or permission check. Please tap Retry or sign in again.'
+              : rawMsg
+          );
+        }
       } finally {
         setLoadingWorkspace(false);
         setAuthReady(true);
@@ -1621,7 +2183,10 @@ function StudySphereShell({
 
     if (profile?.uid) {
       const existingMe = map.get(profile.uid);
-      const bestXp = Math.max(existingMe?.xp || 0, profile.xp || 0);
+      const existingMeSameEpoch = existingMe?.xpResetEpoch === CURRENT_XP_RESET_EPOCH;
+      const bestXp = existingMeSameEpoch
+        ? Math.max(existingMe?.xp || 0, profile.xp || 0)
+        : Math.max(0, profile.xp || 0);
       map.set(profile.uid, {
         ...(existingMe || {}),
         uid: profile.uid,
@@ -1634,18 +2199,29 @@ function StudySphereShell({
         classLevel: profile.classLevel,
         academicYear: profile.academicYear,
         schoolId: profile.schoolId || existingMe?.schoolId || '',
-        section: profile.section || existingMe?.section || 'A',
+        section: normalizeSectionForSchool(
+          profile.section || existingMe?.section,
+          profile.schoolId || existingMe?.schoolId,
+          profile.schoolName,
+          profile.classLevel
+        ),
         xp: bestXp,
-        weeklyXp: Math.max(existingMe?.weeklyXp || 0, profile.weeklyXp || 0),
-        monthlyXp: Math.max(existingMe?.monthlyXp || 0, profile.monthlyXp || 0),
+        weeklyXp: existingMeSameEpoch
+          ? Math.max(existingMe?.weeklyXp || 0, profile.weeklyXp || 0)
+          : Math.max(0, profile.weeklyXp || 0),
+        monthlyXp: existingMeSameEpoch
+          ? Math.max(existingMe?.monthlyXp || 0, profile.monthlyXp || 0)
+          : Math.max(0, profile.monthlyXp || 0),
         level: computeLevelFromXp(bestXp),
-        streakDays: Math.max(existingMe?.streakDays || 0, profile.streakDays || 0),
+        streakDays: existingMeSameEpoch
+          ? Math.max(existingMe?.streakDays || 0, profile.streakDays || 0)
+          : Math.max(0, profile.streakDays || 0),
         subjectXp: existingMe?.subjectXp,
         badgesCount: existingMe?.badgesCount,
         improvementScore: Math.max(existingMe?.improvementScore || 0, profile.improvementScore || 0),
         squadId: profile.squadId || existingMe?.squadId,
         squadName: profile.squadName || existingMe?.squadName,
-        leaderboardVisible: profile.leaderboardVisible !== false,
+        leaderboardVisible: true,
         isOnline: true,
         lastActiveMs: Math.max(existingMe?.lastActiveMs || 0, Date.now()),
         xpResetEpoch: profile.xpResetEpoch || existingMe?.xpResetEpoch,
@@ -1730,15 +2306,17 @@ function StudySphereShell({
       return;
     }
     const currentUid = profile.uid;
-    const seedXpNow = latestProfileRef.current?.xp ?? profile.xp;
     let cancelled = false;
-    void fetch(`/api/rewards/ledger?uid=${encodeURIComponent(currentUid)}&seedXp=${seedXpNow}`)
+    void fetch(
+      `/api/rewards/ledger?uid=${encodeURIComponent(currentUid)}&seedXp=0&epoch=${encodeURIComponent(CURRENT_XP_RESET_EPOCH)}`
+    )
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (
           data: {
             xp?: number;
             level?: number;
+            xpResetEpoch?: string;
             coins?: number;
             lifetimeCoinsEarned?: number;
             unlockedItemIds?: string[];
@@ -1762,26 +2340,51 @@ function StudySphereShell({
               return Array.from(map.values()).sort((a, b) => b.issuedAtMs - a.issuedAtMs);
             });
           }
+          const serverMatchesEpoch = data.xpResetEpoch === CURRENT_XP_RESET_EPOCH;
           const snapshotBeforeUpdate = latestProfileRef.current;
+          if (serverMatchesEpoch && Array.isArray(data.transactions) && data.transactions.length === 0) {
+            if (snapshotBeforeUpdate && snapshotBeforeUpdate.xpResetEpoch !== CURRENT_XP_RESET_EPOCH) {
+              setTransactions([]);
+            }
+          }
           setProfile((p) => {
             if (!p || p.uid !== currentUid) return p;
+            const isServerRollover = serverMatchesEpoch && p.xpResetEpoch !== CURRENT_XP_RESET_EPOCH;
             const mergedUnlocks = Array.from(
               new Set([...(p.unlockedItemIds || []), ...(data.unlockedItemIds || [])])
             );
-            const restoredXp =
-              typeof data.xp === 'number' && data.xp > p.xp ? data.xp : p.xp;
+            const restoredXp = isServerRollover
+              ? Math.max(0, Math.round(Number(data.xp) || 0))
+              : serverMatchesEpoch &&
+                  p.xpResetEpoch === CURRENT_XP_RESET_EPOCH &&
+                  typeof data.xp === 'number' &&
+                  data.xp > p.xp
+                ? data.xp
+                : p.xp;
+            const nextCoins = isServerRollover
+              ? Math.max(0, Math.round(Number(data.coins) || 0))
+              : typeof data.coins === 'number'
+                ? Math.max(data.coins, p.sphereCoins ?? 0)
+                : p.sphereCoins ?? 0;
+            const nextLifetimeCoins = isServerRollover
+              ? Math.max(nextCoins, Math.round(Number(data.lifetimeCoinsEarned) || 0))
+              : typeof data.lifetimeCoinsEarned === 'number'
+                ? Math.max(data.lifetimeCoinsEarned, p.lifetimeCoinsEarned ?? 0)
+                : p.lifetimeCoinsEarned ?? 0;
             const nextProfile: UserProfile = {
               ...p,
               xp: restoredXp,
               level: computeLevelFromXp(restoredXp),
-              weeklyXp: Math.max(p.weeklyXp || 0, restoredXp > p.xp ? restoredXp : p.weeklyXp || 0),
-              monthlyXp: Math.max(p.monthlyXp || 0, restoredXp > p.xp ? restoredXp : p.monthlyXp || 0),
-              sphereCoins: typeof data.coins === 'number' ? Math.max(data.coins, p.sphereCoins ?? 0) : p.sphereCoins ?? 0,
-              lifetimeCoinsEarned:
-                typeof data.lifetimeCoinsEarned === 'number'
-                  ? Math.max(data.lifetimeCoinsEarned, p.lifetimeCoinsEarned ?? 0)
-                  : p.lifetimeCoinsEarned ?? 0,
+              weeklyXp: isServerRollover
+                ? restoredXp
+                : Math.max(p.weeklyXp || 0, restoredXp > p.xp ? restoredXp : p.weeklyXp || 0),
+              monthlyXp: isServerRollover
+                ? restoredXp
+                : Math.max(p.monthlyXp || 0, restoredXp > p.xp ? restoredXp : p.monthlyXp || 0),
+              sphereCoins: nextCoins,
+              lifetimeCoinsEarned: nextLifetimeCoins,
               unlockedItemIds: mergedUnlocks,
+              ...(isServerRollover ? { xpResetEpoch: CURRENT_XP_RESET_EPOCH } : {}),
               ...(data.squadId && !p.squadId ? { squadId: data.squadId } : {}),
             };
             latestProfileRef.current = nextProfile;
@@ -1790,8 +2393,10 @@ function StudySphereShell({
 
           if (
             !isDemoMode &&
+            serverMatchesEpoch &&
             snapshotBeforeUpdate &&
-            snapshotBeforeUpdate.uid === currentUid
+            snapshotBeforeUpdate.uid === currentUid &&
+            snapshotBeforeUpdate.xpResetEpoch === CURRENT_XP_RESET_EPOCH
           ) {
             const minExpectedXp = Math.max(
               typeof data.xp === 'number' ? data.xp : 0,
@@ -1824,7 +2429,7 @@ function StudySphereShell({
     return () => {
       cancelled = true;
     };
-  }, [profile?.uid, isDemoMode, firebaseUser?.uid]);
+  }, [profile?.uid, isDemoMode, firebaseUser?.uid, ledgerRefreshTick]);
 
   const handleClaimGamingReward = (params: {
     claimKey: string;
@@ -1972,6 +2577,8 @@ function StudySphereShell({
             : liveProfile.improvementScore,
       };
 
+      inFlightRewardClaimsRef.current += 1;
+      inFlightClaimKeysRef.current.add(params.claimKey);
       latestClaimsRef.current = latestClaimsRef.current.some((c) => c.claimKey === params.claimKey)
         ? latestClaimsRef.current
         : [...latestClaimsRef.current, optimisticClaim];
@@ -1987,104 +2594,113 @@ function StudySphereShell({
       let finalLevel = nextLevel;
       let finalCoins = newCoinsBalance;
 
-      if (!isDemoMode && typeof navigator !== 'undefined' && navigator.onLine) {
-        try {
-          const txRes = await claimXpReward(
-            liveProfile.uid,
-            liveProfile,
-            params.claimKey,
-            params.activityType,
-            xpDelta,
-            params.badgeId,
-            params.subjectName,
-            rewardExtras
-          );
-          if (!txRes.awarded) {
-            const safeFloorXp = Math.max(liveProfile.xp, txRes.newXp);
-            const revertedProfile: UserProfile = {
-              ...liveProfile,
-              xp: safeFloorXp,
-              level: computeLevelFromXp(safeFloorXp),
-              weeklyXp: Math.max(liveProfile.weeklyXp || 0, txRes.newWeeklyXp),
-              monthlyXp: Math.max(liveProfile.monthlyXp || 0, txRes.newMonthlyXp),
-              improvementScore: Math.max(liveProfile.improvementScore || 0, txRes.newImprovementScore),
-            };
-            latestProfileRef.current = revertedProfile;
-            setProfile(revertedProfile);
-            return {
-              awarded: false,
-              xpDelta: 0,
-              coinsAwarded: 0,
-              newXp: safeFloorXp,
-              newLevel: computeLevelFromXp(safeFloorXp),
-              newCoinsBalance: Math.max(liveProfile.sphereCoins ?? 0, txRes.newCoins),
-              leveledUp: false,
-            };
-          }
-
-          finalXp = txRes.newXp;
-          finalLevel = txRes.newLevel;
-          finalCoins = Math.max(newCoinsBalance, txRes.newCoins);
-
-          const syncedProfile: UserProfile = {
-            ...optimisticProfile,
-            xp: txRes.newXp,
-            weeklyXp: txRes.newWeeklyXp,
-            monthlyXp: txRes.newMonthlyXp,
-            level: txRes.newLevel,
-            sphereCoins: finalCoins,
-            lifetimeCoinsEarned: Math.max(lifetimeCoinsEarned, txRes.newLifetimeCoins),
-            improvementScore: txRes.newImprovementScore,
-          };
-          latestProfileRef.current = syncedProfile;
-          setProfile(syncedProfile);
-
-          if (ledgerTx) {
-            await saveCoinTransactionToStore(liveProfile.uid, ledgerTx).catch(() => undefined);
-          }
-        } catch (err) {
-          if (isFirestoreOfflineOrNetworkError(err) || serverCredited) {
-            await enqueueSyncAction(liveProfile.uid, 'claim_xp_reward', `claim:${params.claimKey}`, {
-              claimKey: params.claimKey,
-              activityType: params.activityType,
-              xpAmount: xpDelta,
-              badgeId: params.badgeId,
-              subjectName: params.subjectName,
-              extras: rewardExtras,
-              profile: liveProfile,
-            });
-            if (serverCredited) {
-              void recoverResetXpFromClaims(optimisticProfile, latestClaimsRef.current, nextXp).catch(() => undefined);
+      try {
+        if (!isDemoMode && typeof navigator !== 'undefined' && navigator.onLine) {
+          try {
+            const txRes = await claimXpReward(
+              liveProfile.uid,
+              liveProfile,
+              params.claimKey,
+              params.activityType,
+              xpDelta,
+              params.badgeId,
+              params.subjectName,
+              rewardExtras
+            );
+            if (!txRes.awarded) {
+              const safeFloorXp = Math.max(liveProfile.xp, txRes.newXp);
+              const revertedProfile: UserProfile = {
+                ...liveProfile,
+                xp: safeFloorXp,
+                level: computeLevelFromXp(safeFloorXp),
+                weeklyXp: Math.max(liveProfile.weeklyXp || 0, txRes.newWeeklyXp),
+                monthlyXp: Math.max(liveProfile.monthlyXp || 0, txRes.newMonthlyXp),
+                improvementScore: Math.max(liveProfile.improvementScore || 0, txRes.newImprovementScore),
+              };
+              latestProfileRef.current = revertedProfile;
+              setProfile(revertedProfile);
+              return {
+                awarded: false,
+                xpDelta: 0,
+                coinsAwarded: 0,
+                newXp: safeFloorXp,
+                newLevel: computeLevelFromXp(safeFloorXp),
+                newCoinsBalance: Math.max(liveProfile.sphereCoins ?? 0, txRes.newCoins),
+                leveledUp: false,
+              };
             }
-          } else {
-            // Roll back unpersisted optimistic state only when neither server ledger nor offline queue accepted it
-            latestClaimsRef.current = latestClaimsRef.current.filter((c) => c.claimKey !== params.claimKey);
-            latestProfileRef.current = liveProfile;
-            setClaims(latestClaimsRef.current);
-            setProfile(liveProfile);
-            const msg = err instanceof Error ? err.message : 'Unable to save XP progress right now.';
-            setWorkspaceError(msg);
-            return {
-              awarded: false,
-              xpDelta: 0,
-              coinsAwarded: 0,
-              newXp: liveProfile.xp,
-              newLevel: liveProfile.level,
-              newCoinsBalance: liveProfile.sphereCoins ?? 0,
-              leveledUp: false,
+
+            finalXp = Math.max(txRes.newXp, nextXp);
+            finalLevel = computeLevelFromXp(finalXp);
+            finalCoins = Math.max(newCoinsBalance, txRes.newCoins);
+
+            const syncedProfile: UserProfile = {
+              ...optimisticProfile,
+              xp: finalXp,
+              weeklyXp: Math.max(txRes.newWeeklyXp, optimisticProfile.weeklyXp || 0),
+              monthlyXp: Math.max(txRes.newMonthlyXp, optimisticProfile.monthlyXp || 0),
+              level: finalLevel,
+              sphereCoins: finalCoins,
+              lifetimeCoinsEarned: Math.max(lifetimeCoinsEarned, txRes.newLifetimeCoins),
+              improvementScore: Math.max(txRes.newImprovementScore, optimisticProfile.improvementScore || 0),
             };
+            latestProfileRef.current = syncedProfile;
+            setProfile(syncedProfile);
+
+            if (txRes.newXp < nextXp) {
+              void recoverResetXpFromClaims(syncedProfile, latestClaimsRef.current, nextXp).catch(() => undefined);
+            }
+
+            if (ledgerTx) {
+              await saveCoinTransactionToStore(liveProfile.uid, ledgerTx).catch(() => undefined);
+            }
+          } catch (err) {
+            if (isFirestoreOfflineOrNetworkError(err) || serverCredited) {
+              await enqueueSyncAction(liveProfile.uid, 'claim_xp_reward', `claim:${params.claimKey}`, {
+                claimKey: params.claimKey,
+                activityType: params.activityType,
+                xpAmount: xpDelta,
+                badgeId: params.badgeId,
+                subjectName: params.subjectName,
+                extras: rewardExtras,
+                profile: liveProfile,
+              });
+              if (serverCredited) {
+                void recoverResetXpFromClaims(optimisticProfile, latestClaimsRef.current, nextXp).catch(() => undefined);
+              }
+            } else {
+              // Roll back unpersisted optimistic state only when neither server ledger nor offline queue accepted it
+              latestClaimsRef.current = latestClaimsRef.current.filter((c) => c.claimKey !== params.claimKey);
+              latestProfileRef.current = liveProfile;
+              setClaims(latestClaimsRef.current);
+              setProfile(liveProfile);
+              const msg = err instanceof Error ? err.message : 'Unable to save XP progress right now.';
+              setWorkspaceError(msg);
+              return {
+                awarded: false,
+                xpDelta: 0,
+                coinsAwarded: 0,
+                newXp: liveProfile.xp,
+                newLevel: liveProfile.level,
+                newCoinsBalance: liveProfile.sphereCoins ?? 0,
+                leveledUp: false,
+              };
+            }
           }
+        } else if (!isDemoMode) {
+          await enqueueSyncAction(liveProfile.uid, 'claim_xp_reward', `claim:${params.claimKey}`, {
+            claimKey: params.claimKey,
+            activityType: params.activityType,
+            xpAmount: xpDelta,
+            badgeId: params.badgeId,
+            subjectName: params.subjectName,
+            extras: rewardExtras,
+            profile: liveProfile,
+          });
         }
-      } else if (!isDemoMode) {
-        await enqueueSyncAction(liveProfile.uid, 'claim_xp_reward', `claim:${params.claimKey}`, {
-          claimKey: params.claimKey,
-          activityType: params.activityType,
-          xpAmount: xpDelta,
-          badgeId: params.badgeId,
-          subjectName: params.subjectName,
-          extras: rewardExtras,
-          profile: liveProfile,
-        });
+      } finally {
+        inFlightRewardClaimsRef.current = Math.max(0, inFlightRewardClaimsRef.current - 1);
+        inFlightClaimKeysRef.current.delete(params.claimKey);
       }
 
       const leveledUp = finalLevel > prevLevel;
@@ -2109,6 +2725,35 @@ function StudySphereShell({
         if (createdLvNotif && isDemoMode) {
           setNotifications((prev) => [createdLvNotif, ...prev]);
         }
+      }
+
+      // Immediately auto-refresh player's live XP on leaderboards & sync ledger after every game/activity
+      setLeaderboard((prev) => {
+        const exists = prev.some((p) => p.uid === liveProfile.uid);
+        if (!exists) return prev;
+        return prev.map((p) =>
+          p.uid === liveProfile.uid
+            ? {
+                ...p,
+                xp: finalXp,
+                weeklyXp: Math.max(p.weeklyXp || 0, finalXp),
+                monthlyXp: Math.max(p.monthlyXp || 0, finalXp),
+                level: finalLevel,
+                xpResetEpoch: CURRENT_XP_RESET_EPOCH,
+                lastActiveMs: Date.now(),
+              }
+            : p
+        );
+      });
+      setLedgerRefreshTick((t) => t + 1);
+      if (!isDemoMode && typeof navigator !== 'undefined' && navigator.onLine) {
+        void fetchLeaderboardProfiles(liveProfile.academicYear)
+          .then((freshLb) => {
+            if (Array.isArray(freshLb) && freshLb.length > 0) {
+              setLeaderboard(freshLb);
+            }
+          })
+          .catch(() => undefined);
       }
 
       return {
@@ -2198,11 +2843,58 @@ function StudySphereShell({
     }
   };
 
+  const handleRefreshAllXp = useCallback(async () => {
+    const active = latestProfileRef.current;
+    if (!active || isDemoMode) return;
+    setLedgerRefreshTick((t) => t + 1);
+    try {
+      const [recovered, lb] = await Promise.all([
+        recoverResetXpFromClaims(active, latestClaimsRef.current).catch(() => active),
+        fetchLeaderboardProfiles(active.academicYear).catch(() => null),
+      ]);
+      if (recovered) {
+        setProfile((prev) => {
+          if (!prev || prev.uid !== active.uid) return prev;
+          const safeXp = Math.max(prev.xp || 0, recovered.xp || 0);
+          const merged: UserProfile = {
+            ...prev,
+            xp: safeXp,
+            weeklyXp: Math.max(prev.weeklyXp || 0, recovered.weeklyXp || 0),
+            monthlyXp: Math.max(prev.monthlyXp || 0, recovered.monthlyXp || 0),
+            level: computeLevelFromXp(safeXp),
+            leaderboardVisible: true,
+          };
+          latestProfileRef.current = merged;
+          return merged;
+        });
+      }
+      if (lb) setLeaderboard(lb);
+      emitStudySphereNotice({
+        categoryLabel: 'Rankings',
+        title: 'XP Refreshed',
+        body: 'Everyone’s XP points and rankings have been refreshed without decreasing any scores.',
+        targetSection: 'leaderboards',
+      });
+    } catch {
+      // Non-fatal
+    }
+  }, [isDemoMode]);
+
   const handleUpdateProfile = async (patch: Partial<UserProfile>) => {
     const base = latestProfileRef.current ?? profile;
     if (!base) return;
     setWorkspaceError(null);
-    const updated = { ...base, ...patch };
+    const mergedDraft = { ...base, ...patch };
+    const updated: UserProfile = {
+      ...mergedDraft,
+      section: normalizeSectionForSchool(
+        mergedDraft.section,
+        mergedDraft.schoolId,
+        mergedDraft.schoolName,
+        mergedDraft.classLevel
+      ),
+      leaderboardVisible: true,
+    };
     latestProfileRef.current = updated;
     setProfile(updated);
     if (!isDemoMode) {
@@ -2785,8 +3477,9 @@ function StudySphereShell({
 
   if (!authReady || loadingWorkspace) {
     return (
-      <div className="min-h-screen ss-canvas bg-slate-50 dark:bg-[#050814] flex items-center justify-center p-6">
-        <div className="ss-glass-panel rounded-2xl px-8 py-7 text-center space-y-3 max-w-sm w-full">
+      <div className="relative min-h-screen ss-canvas ss-surface-loading flex items-center justify-center p-6 overflow-hidden">
+        <AnimatedBackdrop preset="cosmic" variant="splash" />
+        <div className="relative z-10 ss-glass-panel rounded-2xl px-8 py-7 text-center space-y-3 max-w-sm w-full">
           <div className="flex justify-center">
             <StudySphereLogoMark size={64} className="drop-shadow-[0_10px_24px_rgba(56,189,248,0.3)]" />
           </div>
@@ -2851,7 +3544,7 @@ function StudySphereShell({
     return (
       <Suspense
         fallback={
-          <div className="min-h-screen ss-canvas flex items-center justify-center bg-slate-50 dark:bg-[#070B16] text-sm text-slate-500">
+          <div className="min-h-screen ss-canvas ss-surface-loading flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">
             Loading onboarding setup...
           </div>
         }
@@ -2883,7 +3576,67 @@ function StudySphereShell({
     );
   }
 
-  if (!profile) return null;
+  if (!profile) {
+    const isQuotaErr = Boolean(
+      authError && /quota|resource-exhausted|free daily/i.test(authError)
+    );
+    return (
+      <div className="relative min-h-screen ss-canvas ss-surface-loading flex items-center justify-center p-6 overflow-hidden">
+        <AnimatedBackdrop preset="cosmic" variant="splash" />
+        <div className="relative z-10 ss-glass-panel max-w-md w-full rounded-2xl p-6 space-y-4">
+          <div className="flex items-center gap-3">
+            <StudySphereLogoMark size={40} />
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Could not load your profile
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Your account and XP data are safe.
+              </p>
+            </div>
+          </div>
+          <p className="text-sm text-slate-700 dark:text-slate-300 break-words">
+            {authError ||
+              'A temporary connection or database limit prevented your workspace from loading. Please retry in a moment.'}
+          </p>
+          {isQuotaErr && (
+            <a
+              href="https://console.firebase.google.com/project/instant-impulse-qdrm3/firestore/databases/ai-studio-89b899ef-987f-4dab-a090-734fa25a177d/data?openUpgradeDialog=true"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block text-xs font-semibold text-indigo-600 dark:text-indigo-400 underline"
+            >
+              Open Firebase Database Quota Console
+            </a>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-[42px] flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={handleEnterDemo}
+              className="min-h-[42px] flex-1 inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              Demo Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="min-h-[42px] inline-flex items-center justify-center rounded-xl border border-rose-500/35 px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-300 cursor-pointer"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (showCoverPage) {
     return (
@@ -2916,7 +3669,7 @@ function StudySphereShell({
   const xpIntoLevel = profile.xp % 100;
 
   return (
-    <div className="relative min-h-screen ss-canvas bg-slate-50 dark:bg-[#050814] text-slate-900 dark:text-slate-100 flex">
+    <div className="relative min-h-screen ss-canvas text-slate-900 dark:text-slate-100 flex">
       <AnimatedBackdrop
         preset={profile.themePreferences.preset}
         isDark={profile.themePreferences.mode === 'dark'}
@@ -2924,84 +3677,233 @@ function StudySphereShell({
         themePreferences={profile.themePreferences}
       />
       {/* Desktop Sidebar */}
-      <aside className="relative z-10 hidden lg:flex w-64 shrink-0 flex-col border-r border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#060A17]/88 backdrop-blur-xl">
-        <div className="px-4 py-4 border-b border-slate-200/80 dark:border-slate-800/80">
-          <StudySphereLogo size={42} showMotto />
+      <aside
+        className={`relative z-10 hidden lg:flex shrink-0 flex-col border-r ss-surface-sidebar transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+        }`}
+      >
+        <div
+          className={`py-3.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center gap-2 ${
+            sidebarCollapsed ? 'px-2 flex-col justify-center' : 'px-3.5 justify-between'
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <StudySphereLogoMark size={34} />
+          ) : (
+            <StudySphereLogo size={36} showMotto />
+          )}
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {examFocusLocked && (
+        <nav
+          aria-label="Primary Navigation"
+          className={`flex-1 py-3 space-y-1.5 overflow-y-auto overscroll-contain ${
+            sidebarCollapsed ? 'px-2' : 'px-3'
+          }`}
+        >
+          {examFocusLocked && !sidebarCollapsed && (
             <div className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-700 dark:text-amber-300 flex items-center gap-2">
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>Exam Focus Lock Active</span>
             </div>
           )}
-          {NAV_ITEMS.map(({ id, icon: Icon }) => {
+
+          {/* Pinned Core Workspaces: Home, AI Assistant, My Library */}
+          {(
+            [
+              { id: 'dashboard', label: 'Home', icon: Home },
+              { id: 'tutor', label: 'AI Assistant', icon: Bot },
+              { id: 'notes', label: 'My Library', icon: Library },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
             const active = activeSection === id;
-            const lockedOut = examFocusLocked && id !== 'exams';
-            const badgeCount =
-              id === 'notifications'
-                ? unreadNotifCount
-                : id === 'community'
-                  ? unreadChatCount
-                  : 0;
             return (
               <button
                 key={id}
                 type="button"
-                disabled={lockedOut}
+                disabled={examFocusLocked}
                 onClick={() => setActiveSection(id)}
-                title={lockedOut ? 'Submit or exit your active exam before leaving this section' : undefined}
-                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all whitespace-nowrap ${
-                  lockedOut
+                title={label}
+                className={`w-full min-h-[40px] flex items-center rounded-xl text-xs font-semibold transition-colors select-none touch-manipulation ${
+                  sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3.5 py-2'
+                } ${
+                  examFocusLocked
                     ? 'opacity-40 cursor-not-allowed text-slate-400 dark:text-slate-600'
                     : active
-                      ? 'ss-btn-primary font-semibold cursor-pointer'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white cursor-pointer'
+                      ? 'ss-btn-primary cursor-pointer'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 cursor-pointer'
                 }`}
               >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{t.nav[id]}</span>
-                </span>
-                {badgeCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none tabular-nums shrink-0 shadow-xs">
-                    {badgeCount > 99 ? '99+' : badgeCount}
-                  </span>
-                )}
+                <Icon className="w-4 h-4 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">{label}</span>}
               </button>
             );
           })}
+
+          <div className="my-2 border-t border-slate-200/70 dark:border-slate-800/70" />
+
+          {/* Organized Expandable Groups */}
+          {sidebarCollapsed ? (
+            <div className="space-y-1">
+              {NAV_PILLARS.flatMap((p) => p.items).map(({ id, icon: Icon }) => {
+                const active = activeSection === id;
+                const lockedOut = examFocusLocked && id !== 'exams';
+                const badgeCount = getNavBadgeCount(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={lockedOut}
+                    onClick={() => setActiveSection(id)}
+                    title={t.nav[id]}
+                    aria-label={t.nav[id]}
+                    className={`relative w-full min-h-[38px] flex items-center justify-center rounded-xl transition-colors select-none touch-manipulation ${
+                      lockedOut
+                        ? 'opacity-40 cursor-not-allowed text-slate-400 dark:text-slate-600'
+                        : active
+                          ? 'ss-btn-primary cursor-pointer'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white cursor-pointer'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {badgeCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-600" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            NAV_PILLARS.map((pillar) => {
+              const isOpen = openPillars[pillar.id];
+              const hasActiveChild = pillar.items.some((i) => i.id === activeSection);
+              const pillarBadge = pillar.items.reduce(
+                (sum, item) => sum + getNavBadgeCount(item.id),
+                0
+              );
+              return (
+                <div key={pillar.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => togglePillar(pillar.id)}
+                    aria-expanded={isOpen}
+                    className={`w-full min-h-[36px] px-3 py-1.5 rounded-lg flex items-center justify-between text-[10px] font-bold tracking-wider transition-colors select-none touch-manipulation cursor-pointer ${
+                      hasActiveChild
+                        ? 'text-indigo-600 dark:text-indigo-300 bg-indigo-500/8'
+                        : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <span className="truncate">{pillar.label}</span>
+                      {!isOpen && pillarBadge > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold leading-none tabular-nums">
+                          {pillarBadge > 99 ? '99+' : pillarBadge}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div className="space-y-0.5 pl-1">
+                      {pillar.items.map(({ id, icon: Icon }) => {
+                        const active = activeSection === id;
+                        const lockedOut = examFocusLocked && id !== 'exams';
+                        const badgeCount = getNavBadgeCount(id);
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={lockedOut}
+                            onClick={() => setActiveSection(id)}
+                            title={lockedOut ? 'Submit or exit your active exam before leaving this section' : undefined}
+                            className={`w-full min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap select-none touch-manipulation ${
+                              lockedOut
+                                ? 'opacity-40 cursor-not-allowed text-slate-400 dark:text-slate-600'
+                                : active
+                                  ? 'ss-btn-primary font-semibold cursor-pointer'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white cursor-pointer'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <Icon className="w-4 h-4 shrink-0" />
+                              <span className="truncate">{t.nav[id]}</span>
+                            </span>
+                            {badgeCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none tabular-nums shrink-0 shadow-xs">
+                                {badgeCount > 99 ? '99+' : badgeCount}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </nav>
 
-        <div className="p-4 border-t border-slate-200/80 dark:border-slate-800/80">
-          <div className="ss-glass-subtle rounded-xl p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <UserAvatar
-                  name={profile.nickname || profile.displayName}
-                  avatarDataUrl={profile.avatarDataUrl}
-                  avatarConfig={profile.avatarConfig}
-                  hue={profile.themePreferences?.accent}
-                  size="xs"
-                />
-                <span className="font-semibold text-slate-900 dark:text-white truncate">{profile.displayName}</span>
-              </div>
-              <span className="tabular-nums font-mono font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">
-                Lv.{profile.level}
-              </span>
-            </div>
-            <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full ss-beam transition-all duration-300"
-                style={{ width: `${Math.max(8, xpIntoLevel)}%` }}
+        <div className={`border-t border-slate-200/80 dark:border-slate-800/80 ${sidebarCollapsed ? 'p-2 flex justify-center' : 'p-3.5'}`}>
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              onClick={() => setActiveSection('settings')}
+              title={`${profile.displayName} · Lv.${profile.level} · ${profile.xp} XP`}
+              className="cursor-pointer rounded-full p-0.5 hover:ring-2 hover:ring-indigo-500/50 transition-all"
+            >
+              <UserAvatar
+                name={profile.nickname || profile.displayName}
+                avatarDataUrl={profile.avatarDataUrl}
+                avatarConfig={profile.avatarConfig}
+                hue={profile.themePreferences?.accent}
+                size="sm"
               />
+            </button>
+          ) : (
+            <div className="ss-glass-subtle rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <UserAvatar
+                    name={profile.nickname || profile.displayName}
+                    avatarDataUrl={profile.avatarDataUrl}
+                    avatarConfig={profile.avatarConfig}
+                    hue={profile.themePreferences?.accent}
+                    size="xs"
+                  />
+                  <span className="font-semibold text-slate-900 dark:text-white truncate">{profile.displayName}</span>
+                </div>
+                <span className="tabular-nums font-mono font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">
+                  Lv.{profile.level}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full ss-beam transition-all duration-300"
+                  style={{ width: `${Math.max(4, xpIntoLevel)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="truncate">Class {profile.classLevel} · {profile.board}</span>
+                <span className="shrink-0">{profile.xp} XP · {profile.sphereCoins ?? 0}c</span>
+              </div>
             </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              <span className="truncate">Class {profile.classLevel} · {profile.board}</span>
-              <span className="shrink-0">{profile.xp} XP · {profile.sphereCoins ?? 0}c</span>
-            </div>
-          </div>
+          )}
         </div>
       </aside>
 
@@ -3009,7 +3911,7 @@ function StudySphereShell({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex items-end">
           <div className="fixed inset-0 bg-black/60 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-full max-h-[86dvh] bg-white dark:bg-[#0B1120] rounded-t-3xl flex flex-col border-t border-slate-200 dark:border-slate-800 z-10 pb-safe shadow-2xl">
+          <aside className="relative w-full max-h-[86dvh] ss-surface-sidebar rounded-t-3xl flex flex-col overflow-hidden border-t z-10 pb-safe shadow-2xl">
             <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mt-2.5 mb-1 shrink-0" />
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -3039,8 +3941,9 @@ function StudySphereShell({
               </button>
             </div>
 
-            {/* Quick Mobile Controls */}
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-2 shrink-0">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pb-6">
+              {/* Quick Mobile Controls */}
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-2">
               <select
                 aria-label={t.languageLabel}
                 value={profile.preferredLanguage}
@@ -3123,10 +4026,10 @@ function StudySphereShell({
                   setMobileMenuOpen(false);
                   setRulesModalOpen(true);
                 }}
-                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-200"
+                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-200"
               >
-                <ShieldAlert className="w-4 h-4 text-rose-500" />
-                Student Rules
+                <BookOpen className="w-4 h-4 text-indigo-500" />
+                Study Guide
               </button>
 
               <button
@@ -3188,183 +4091,187 @@ function StudySphereShell({
               </div>
             </div>
 
-            <nav className="flex-1 p-4 grid grid-cols-2 gap-2 overflow-y-auto">
-              {NAV_ITEMS.map(({ id, icon: Icon }) => {
-                const badgeCount =
-                  id === 'notifications'
-                    ? unreadNotifCount
-                    : id === 'community'
-                      ? unreadChatCount
-                      : 0;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setActiveSection(id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`min-h-[46px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs font-medium transition-colors ${
-                      activeSection === id
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
+              <nav aria-label="Mobile Full Navigation" className="p-4 space-y-3">
+                <div className="space-y-1.5">
+                  {(
+                    [
+                      { id: 'dashboard', label: 'Home', icon: Home },
+                      { id: 'tutor', label: 'AI Assistant', icon: Bot },
+                      { id: 'notes', label: 'My Library', icon: Library },
+                    ] as const
+                  ).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setActiveSection(id);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`w-full min-h-[46px] flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-xs font-semibold transition-colors select-none touch-manipulation cursor-pointer ${
+                        activeSection === id
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100'
+                      }`}
+                    >
                       <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{t.nav[id]}</span>
-                    </span>
-                    {badgeCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none tabular-nums shrink-0">
-                        {badgeCount > 99 ? '99+' : badgeCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {NAV_PILLARS.map((pillar) => {
+                  const isOpen = openPillars[pillar.id];
+                  const pillarBadge = pillar.items.reduce(
+                    (sum, item) => sum + getNavBadgeCount(item.id),
+                    0
+                  );
+                  return (
+                    <div key={pillar.id} className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => togglePillar(pillar.id)}
+                        aria-expanded={isOpen}
+                        className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold tracking-wider text-slate-600 dark:text-slate-300 select-none touch-manipulation cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span>{pillar.label}</span>
+                          {pillarBadge > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none tabular-nums">
+                              {pillarBadge > 99 ? '99+' : pillarBadge}
+                            </span>
+                          )}
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+
+                      {isOpen && (
+                        <div className="grid grid-cols-2 gap-2">
+                          {pillar.items.map(({ id, icon: Icon }) => {
+                            const badgeCount = getNavBadgeCount(id);
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                onClick={() => {
+                                  setActiveSection(id);
+                                  setMobileMenuOpen(false);
+                                }}
+                                className={`min-h-[48px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs font-medium transition-colors select-none touch-manipulation cursor-pointer active:scale-[0.98] ${
+                                  activeSection === id
+                                    ? 'bg-indigo-600 text-white shadow-sm'
+                                    : 'bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <Icon className="w-4 h-4 shrink-0" />
+                                  <span className="truncate">{t.nav[id]}</span>
+                                </span>
+                                {badgeCount > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none tabular-nums shrink-0">
+                                    {badgeCount > 99 ? '99+' : badgeCount}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </nav>
+            </div>
           </aside>
         </div>
       )}
 
       {/* Main Content Area */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#050814]/82 backdrop-blur-xl px-3.5 sm:px-8 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5 sm:gap-4 no-print">
+        <header className="sticky top-0 z-30 border-b ss-surface-header px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               disabled={examFocusLocked}
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="lg:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               aria-label="Open navigation menu"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              disabled={!canGoBack || examFocusLocked}
-              onClick={handleGoBack}
-              aria-label="Go back to previous section"
-              title={
-                examFocusLocked
-                  ? 'Submit or exit active exam before navigating back'
-                  : canGoBack
-                    ? 'Go back to previous section'
-                    : 'At Home Dashboard'
-              }
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-800 bg-white/75 dark:bg-slate-900/75 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Back</span>
-            </button>
-            <span className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white truncate">
+            {canGoBack && (
+              <button
+                type="button"
+                disabled={examFocusLocked}
+                onClick={handleGoBack}
+                aria-label="Go back to previous section"
+                title={examFocusLocked ? 'Exit active exam before going back' : 'Back'}
+                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Back</span>
+              </button>
+            )}
+            <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white truncate">
               {currentNavLabel}
             </span>
             {examFocusLocked && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                <Lock className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                <Lock className="w-3.5 h-3.5" />
                 Focus Lock
               </span>
             )}
             {isDemoMode && (
-              <span className="hidden sm:inline text-xs text-amber-600 dark:text-amber-400 whitespace-nowrap">
+              <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                 · {t.demoModeLabel}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <select
-              aria-label={t.languageLabel}
-              value={profile.preferredLanguage}
-              onChange={(e) => {
-                const nextLang = e.target.value as SupportedLanguage;
-                handleChangeUiLanguage(nextLang);
-                void handleUpdateProfile({ preferredLanguage: nextLang });
-              }}
-              className="hidden md:block rounded-lg border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={examFocusLocked}
+              onClick={() => setUniversalSearchOpen(true)}
+              className="min-h-[38px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/75 dark:bg-slate-900/75 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer transition-colors disabled:opacity-40"
+              title="Universal Search (Ctrl+K)"
+              aria-label="Open Universal Search"
             >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <div className="hidden sm:block">
-              <PWAInstallButton compact />
-            </div>
+              <Search className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+              <span className="hidden md:inline whitespace-nowrap">Search</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={examFocusLocked}
+              onClick={() => setActiveSection('tutor')}
+              className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-xl ss-btn-primary px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+            >
+              <Bot className="w-4 h-4" />
+              <span>Ask AI</span>
+            </button>
+
             <button
               type="button"
               disabled={examFocusLocked}
               onClick={() => setActiveSection('notifications')}
-              className={`relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl sm:rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+              className={`relative min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border text-xs font-medium cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 activeSection === 'notifications'
                   ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-200'
                   : 'border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200'
               }`}
-              title={
-                unreadNotifCount > 0
-                  ? `${unreadNotifCount} unread notification${unreadNotifCount === 1 ? '' : 's'} — open Notification Centre`
-                  : 'Open Notification Centre'
-              }
+              title={unreadNotifCount > 0 ? `${unreadNotifCount} unread notifications` : 'Notifications'}
               aria-label={`Notifications (${unreadNotifCount} unread)`}
             >
               <Bell className="w-4 h-4" />
               {unreadNotifCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-white dark:ring-[#050814]">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
                 </span>
               )}
             </button>
-            <button
-              type="button"
-              disabled={examFocusLocked}
-              onClick={async () => {
-                if (!notifSettings.notificationsEnabled) {
-                  await enableNotifications();
-                }
-                setActiveSection('planner');
-              }}
-              className={`min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 hidden sm:inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                notifSettings.notificationsEnabled
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200'
-              }`}
-              title={
-                notifSettings.notificationsEnabled
-                  ? 'Study Sphere alerts active — open planner reminders'
-                  : 'Enable Study Sphere in-app alerts & open reminders'
-              }
-              aria-label="Study Reminders and App Notifications"
-            >
-              {notifSettings.notificationsEnabled ? (
-                <BellRing className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-emerald-500" />
-              ) : (
-                <Bell className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-500" />
-              )}
-              <span className="hidden md:inline">
-                {notifSettings.notificationsEnabled
-                  ? `Reminders (${studyReminders.filter((r) => r.enabled).length})`
-                  : 'Enable Alerts'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !soundMuted;
-                setSoundMutedState(next);
-                setSoundMuted(next);
-              }}
-              className="hidden sm:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer transition-colors"
-              aria-label="Toggle game sound effects"
-              title={soundMuted ? 'Unmute game sounds' : 'Mute game sounds'}
-            >
-              {soundMuted ? (
-                <VolumeX className="w-4 h-4 text-slate-400" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-emerald-500" />
-              )}
-            </button>
+
             <button
               type="button"
               onClick={() =>
@@ -3375,8 +4282,9 @@ function StudySphereShell({
                   },
                 })
               }
-              className="hidden sm:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer transition-colors"
+              className="hidden sm:inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer transition-colors"
               aria-label="Toggle dark or light mode"
+              title={profile.themePreferences.mode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
               {profile.themePreferences.mode === 'dark' ? (
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -3384,87 +4292,193 @@ function StudySphereShell({
                 <Moon className="w-4 h-4 text-slate-700" />
               )}
             </button>
-            <button
-              type="button"
-              disabled={examFocusLocked}
-              onClick={() => setBgModalOpen(true)}
-              className="hidden sm:inline-flex p-2 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              aria-label="Customize app background"
-              title="Customize App Background (colors, scenes, or wallpaper photo)"
-            >
-              <Palette className="w-4 h-4 text-indigo-500" />
-            </button>
-            <button
-              type="button"
-              disabled={examFocusLocked}
-              onClick={() => setRulesModalOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-200 hover:bg-rose-500/20 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title="View Study Sphere Student Rules (-10 XP daily long-answers rule & -15 XP streak rule)"
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-              Rules
-            </button>
-            <button
-              type="button"
-              disabled={examFocusLocked}
-              onClick={() => {
-                setHelpBoxTab(isOwner && openHelpReportsCount > 0 ? 'owner_inbox' : 'report');
-                setHelpBoxOpen(true);
-              }}
-              className="relative min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-xl sm:rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-200 hover:bg-indigo-500/20 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Help Box — ask how features work or report any AI / syllabus mistake to the Owner"
-              aria-label="Open Study Sphere Help Box"
-            >
-              <LifeBuoy className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-indigo-500" />
-              <span className="hidden md:inline">Help Box</span>
-              {isOwner && openHelpReportsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none tabular-nums">
-                  {openHelpReportsCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              disabled={examFocusLocked}
-              onClick={() => setShowCoverPage(true)}
-              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Open Study Sphere Cover Page"
-            >
-              <Compass className="w-3.5 h-3.5 text-indigo-500" />
-              Cover Page
-            </button>
-            <button
-              type="button"
-              disabled={examFocusLocked}
-              onClick={() => setActiveSection('arena')}
-              className="hidden sm:inline-flex px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500 whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              Play Arena
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('exams')}
-              className="min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-lg ss-btn-primary text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span className="sm:hidden">Exam</span>
-              <span className="hidden sm:inline">{t.dailyExamCta}</span>
-            </button>
-            {(isDemoMode || !firebaseUser) && (
+
+            {/* Profile & Quick Controls Popover */}
+            <div ref={headerMenuRef} className="relative">
               <button
                 type="button"
-                onClick={() => void handleGoogleSignIn()}
-                disabled={authLoading || examFocusLocked}
-                className="min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
-                title="Sign in with Google to save progress and sync across devices"
+                onClick={() => setHeaderMenuOpen((open) => !open)}
+                aria-expanded={headerMenuOpen}
+                aria-label="Open profile and quick controls menu"
+                className="min-h-[38px] inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/75 dark:bg-slate-900/75 pl-1.5 pr-2.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer transition-colors"
               >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>{authLoading ? t.auth.signingIn : t.auth.signIn}</span>
+                <UserAvatar
+                  name={profile.nickname || profile.displayName}
+                  avatarDataUrl={profile.avatarDataUrl}
+                  avatarConfig={profile.avatarConfig}
+                  hue={profile.themePreferences?.accent}
+                  size="xs"
+                />
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform ${headerMenuOpen ? 'rotate-180' : ''}`} />
               </button>
-            )}
+
+              {headerMenuOpen && (
+                <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl p-2 z-50 space-y-1">
+                  <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-slate-800/80">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {profile.displayName}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                      Class {profile.classLevel} · {profile.board} · Lv.{profile.level} · {profile.xp} XP
+                    </div>
+                  </div>
+
+                  <div className="px-2.5 py-1.5">
+                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                      {t.languageLabel}
+                    </label>
+                    <select
+                      aria-label={t.languageLabel}
+                      value={profile.preferredLanguage}
+                      onChange={(e) => {
+                        const nextLang = e.target.value as SupportedLanguage;
+                        handleChangeUiLanguage(nextLang);
+                        void handleUpdateProfile({ preferredLanguage: nextLang });
+                      }}
+                      className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="border-t border-slate-200/80 dark:border-slate-800/80 pt-1 space-y-0.5">
+                    <button
+                      type="button"
+                      disabled={examFocusLocked}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setActiveSection('settings');
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer disabled:opacity-40"
+                    >
+                      <Settings className="w-4 h-4 text-slate-500" />
+                      Profile &amp; Settings
+                    </button>
+                    <button
+                      type="button"
+                      disabled={examFocusLocked}
+                      onClick={async () => {
+                        setHeaderMenuOpen(false);
+                        if (!notifSettings.notificationsEnabled) {
+                          await enableNotifications();
+                        }
+                        setActiveSection('planner');
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer disabled:opacity-40"
+                    >
+                      {notifSettings.notificationsEnabled ? (
+                        <BellRing className="w-4 h-4 text-emerald-500" />
+                      ) : (
+                        <Bell className="w-4 h-4 text-amber-500" />
+                      )}
+                      {notifSettings.notificationsEnabled
+                        ? `Reminders (${studyReminders.filter((r) => r.enabled).length})`
+                        : 'Enable Study Reminders'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !soundMuted;
+                        setSoundMutedState(next);
+                        setSoundMuted(next);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer"
+                    >
+                      {soundMuted ? (
+                        <VolumeX className="w-4 h-4 text-slate-400" />
+                      ) : (
+                        <Volume2 className="w-4 h-4 text-emerald-500" />
+                      )}
+                      {soundMuted ? 'Sound Effects: Off' : 'Sound Effects: On'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={examFocusLocked}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setBgModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer disabled:opacity-40"
+                    >
+                      <Palette className="w-4 h-4 text-indigo-500" />
+                      Customize Background
+                    </button>
+                    <button
+                      type="button"
+                      disabled={examFocusLocked}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setRulesModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer disabled:opacity-40"
+                    >
+                      <BookOpen className="w-4 h-4 text-indigo-500" />
+                      Study Guide
+                    </button>
+                    <button
+                      type="button"
+                      disabled={examFocusLocked}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setHelpBoxTab(isOwner && openHelpReportsCount > 0 ? 'owner_inbox' : 'report');
+                        setHelpBoxOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer disabled:opacity-40"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <LifeBuoy className="w-4 h-4 text-indigo-500" />
+                        Help Box &amp; Feedback
+                      </span>
+                      {isOwner && openHelpReportsCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums">
+                          {openHelpReportsCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={examFocusLocked}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        setShowCoverPage(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer disabled:opacity-40"
+                    >
+                      <Compass className="w-4 h-4 text-indigo-500" />
+                      Cover Page
+                    </button>
+                    <div className="px-2 py-1 empty:hidden">
+                      <PWAInstallButton compact />
+                    </div>
+                  </div>
+
+                  {(isDemoMode || !firebaseUser) && (
+                    <div className="border-t border-slate-200/80 dark:border-slate-800/80 pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHeaderMenuOpen(false);
+                          void handleGoogleSignIn();
+                        }}
+                        disabled={authLoading || examFocusLocked}
+                        className="w-full min-h-[38px] rounded-xl ss-btn-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>{authLoading ? t.auth.signingIn : t.auth.signIn}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-8 py-4 sm:py-8">
+        <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           {isDemoMode && authError && (
             <div
               role="alert"
@@ -3528,85 +4542,6 @@ function StudySphereShell({
             </div>
           )}
 
-          {streakPenaltyNotice && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-4 py-3 flex flex-wrap items-center justify-between gap-3 ss-pop"
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <BellRing className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">
-                    Streak Reset · -15 XP Applied
-                  </div>
-                  <div className="text-xs text-slate-700 dark:text-amber-100/90">
-                    {streakPenaltyNotice}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStreakPenaltyNotice(null);
-                    setActiveSection('exams');
-                  }}
-                  className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 cursor-pointer"
-                >
-                  Start Quiz Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStreakPenaltyNotice(null)}
-                  className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          )}
-
-          {longAnswerPenaltyNotice && (
-            <div
-              role="alert"
-              className="mb-5 rounded-xl border border-rose-500/45 bg-rose-500/15 px-4 py-3 flex flex-wrap items-center justify-between gap-3 ss-pop"
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <ShieldAlert className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">
-                    Daily Long-Answer Rule · -10 XP Applied
-                  </div>
-                  <div className="text-xs text-slate-700 dark:text-rose-100/90">
-                    {longAnswerPenaltyNotice}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLongAnswerPenaltyNotice(null);
-                    const sub = syllabi[0]?.subject || profile.subjects[0] || 'Mathematics';
-                    const chs = syllabi[0]?.units.flatMap((u) => u.chapters.map((c) => c.title)).slice(0, 2) || [];
-                    setPreselectedExam({ subject: sub, chapters: chs, longAnswerMode: true });
-                    setActiveSection('exams');
-                  }}
-                  className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 cursor-pointer"
-                >
-                  Practice 2 Long Answers
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLongAnswerPenaltyNotice(null)}
-                  className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          )}
-
           {workspaceError && (
             <div className="mb-5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-600 dark:text-rose-300 flex items-center justify-between gap-3">
               <span>{workspaceError}</span>
@@ -3633,7 +4568,30 @@ function StudySphereShell({
               </div>
             }
           >
-          <div key={activeSection} className="ss-view-enter">
+          <div
+            key={activeSection}
+            className={`ss-view-enter ${
+              activeSection === 'dashboard'
+                ? 'ss-surface-dashboard'
+                : activeSection === 'tutor'
+                  ? 'ss-surface-chat'
+                  : activeSection === 'studio' || activeSection === 'comics' || activeSection === 'education' || activeSection === 'intelligence'
+                    ? 'ss-surface-learning'
+                    : activeSection === 'videos' || activeSection === 'ecosystem' || activeSection === 'labverse' || activeSection === 'discovery' || activeSection === 'innovation'
+                      ? 'ss-surface-lab'
+                      : activeSection === 'exams' || activeSection === 'exam_prep' || activeSection === 'pyqs' || activeSection === 'results'
+                        ? 'ss-surface-exam p-2 sm:p-4'
+                        : activeSection === 'notes'
+                          ? 'ss-surface-library'
+                          : activeSection === 'revision'
+                            ? 'ss-surface-mistakes p-1 sm:p-2'
+                            : activeSection === 'settings'
+                              ? 'ss-surface-settings'
+                              : activeSection === 'notifications'
+                                ? 'ss-surface-notifications p-1 sm:p-2'
+                                : ''
+            }`}
+          >
           {activeSection === 'dashboard' && (
             <DashboardView
               profile={profile}
@@ -3907,23 +4865,23 @@ function StudySphereShell({
             />
           )}
 
-          {activeSection === 'studio' && (
-            <ResearchStudioView
+
+
+          {activeSection === 'comics' && (
+            <ComicsStudioView
               profile={profile}
-              isDemoMode={isDemoMode}
               syllabi={syllabi}
-              progressMap={progressMap}
-              exams={exams}
-              upcomingExams={upcomingExams}
-              studyPlans={studyPlans}
-              notes={notes}
-              mistakeVault={mistakeVault}
-              preselectedChapter={preselectedStudioChapter}
-              onClearPreselectedChapter={() => setPreselectedStudioChapter(null)}
-              onSaveToNotes={(note) => handleSaveNote(note, true)}
-              onSavePlanBatch={handleSavePlanBatch}
-              onCaptureMistake={(item) => handleSaveMistake(item, true)}
-              onNavigate={setActiveSection}
+              isDemoMode={isDemoMode}
+              onSaveToNotes={(note) =>
+                handleSaveNote(
+                  {
+                    ...note,
+                    id: `comic_note_${Date.now().toString(36)}`,
+                    uid: profile.uid,
+                  },
+                  true
+                )
+              }
             />
           )}
 
@@ -3936,6 +4894,63 @@ function StudySphereShell({
               certificates={certificates}
               mistakeVault={mistakeVault}
               onSaveToNotes={(note) => handleSaveNote(note, true)}
+            />
+          )}
+
+          {activeSection === 'labverse' && (
+            <LabverseView
+              profile={profile}
+              syllabi={syllabi}
+              onNavigate={(sec) => setActiveSection(sec)}
+            />
+          )}
+
+          {activeSection === 'education' && (
+            <UniversalEducationView
+              profile={profile}
+              onNavigate={(sec) => setActiveSection(sec)}
+            />
+          )}
+
+          {activeSection === 'innovation' && (
+            <InnovationEcosystemView
+              profile={profile}
+              progressMap={progressMap}
+              exams={exams}
+              notes={notes}
+              certificates={certificates}
+              mistakeVault={mistakeVault}
+              onNavigate={(sec) => setActiveSection(sec)}
+            />
+          )}
+
+          {activeSection === 'intelligence' && (
+            <LearningIntelligenceView
+              profile={profile}
+              syllabi={syllabi}
+              progressMap={progressMap}
+              exams={exams}
+              mistakeVault={mistakeVault}
+              notes={notes}
+              onNavigate={(sec) => setActiveSection(sec)}
+            />
+          )}
+
+          {activeSection === 'exam_prep' && (
+            <ExamPrepCentreView
+              profile={profile}
+              syllabi={syllabi}
+              exams={exams}
+              progressMap={progressMap}
+              mistakeVault={mistakeVault}
+              onNavigate={(sec) => setActiveSection(sec)}
+            />
+          )}
+
+          {activeSection === 'discovery' && (
+            <DiscoveryUniverseView
+              profile={profile}
+              onNavigate={(sec) => setActiveSection(sec)}
             />
           )}
 
@@ -3999,30 +5014,18 @@ function StudySphereShell({
               prefillPrompt={prefillTutor}
               onSaveSession={handleSaveTutorSession}
               onSaveToNotes={(note) => handleSaveNote(note, true)}
+              onCaptureMistake={(item) => handleSaveMistake(item, true)}
             />
           )}
 
           {activeSection === 'videos' && (
-            <VideosView
+            <InteractiveLearningStudioView
               profile={profile}
-              isDemoMode={isDemoMode}
-              preselectedTopic={preselectedVideo}
               syllabi={syllabi}
               progressMap={progressMap}
               exams={exams}
-              onVideoGenerated={(meta) => {
-                void createSelfStudyNotification({
-                  uid: profile.uid,
-                  category: 'video',
-                  title: `New Animated Video Lesson · ${meta.subject}`,
-                  bodyPreview: `${meta.title} (${meta.chapter}) is ready to watch or export.`,
-                  targetSection: 'videos',
-                  prefs: notifPrefs,
-                  isDemoMode,
-                }).then((n) => {
-                  if (n && isDemoMode) setNotifications((prev) => [n, ...prev]);
-                });
-              }}
+              preselectedTopic={preselectedVideo}
+              onSaveToNotes={(note) => handleSaveNote(note, true)}
             />
           )}
 
@@ -4165,6 +5168,7 @@ function StudySphereShell({
                 setArenaLaunchRequest({ mode, nonce: Date.now() });
                 setActiveSection('arena');
               }}
+              onRefreshAllXp={handleRefreshAllXp}
             />
           )}
 
@@ -4217,8 +5221,22 @@ function StudySphereShell({
             <NotesView
               profile={profile}
               notes={notes}
+              syllabi={syllabi}
+              exams={exams}
+              progressMap={progressMap}
+              mistakes={mistakeVault}
+              tutorSessions={tutorSessions}
               onSaveNote={handleSaveNote}
               onDeleteNote={handleDeleteNote}
+              onOpenSection={(sec) => setActiveSection(sec)}
+              onStartTopicTutor={(sub, prompt) => {
+                setPrefillTutor({ subject: sub, prompt });
+                setActiveSection('tutor');
+              }}
+              onOpenExamCentre={(sub, chapters) => {
+                setPreselectedExam({ subject: sub, chapters });
+                setActiveSection('exams');
+              }}
             />
           )}
 
@@ -4248,8 +5266,23 @@ function StudySphereShell({
         </main>
 
         <footer className="max-w-7xl w-full mx-auto px-4 sm:px-8 pt-4 pb-24 lg:pb-4 border-t border-slate-200 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 no-print">
-          <span>Study Sphere · {t.freeForever}</span>
-          <span>Understand deeply · Healthy classroom competition</span>
+          <span>Study Sphere · Learn. Prepare. Create. Achieve. · Created by D V Sathwik</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSchoolPortalOpen(true)}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400 font-medium cursor-pointer"
+            >
+              {isOwner ? 'School & Super Admin Console' : 'Register School'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              className="hover:text-indigo-600 dark:hover:text-indigo-400 font-medium cursor-pointer"
+            >
+              Privacy &amp; Data Safety
+            </button>
+          </div>
         </footer>
 
         {/* Thumb-Zone Mobile Bottom Navigation Bar */}
@@ -4257,18 +5290,17 @@ function StudySphereShell({
           aria-label="Mobile Primary Navigation"
           className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/85 dark:border-slate-800/85 bg-white/92 dark:bg-[#070B16]/94 backdrop-blur-xl pb-safe no-print"
         >
-          <div className="grid grid-cols-5 h-14 max-w-lg mx-auto">
+          <div className="grid grid-cols-5 h-15 max-w-lg mx-auto">
             {(
               [
                 { id: 'dashboard', label: 'Home', icon: Home },
+                { id: 'tutor', label: 'AI Chat', icon: Bot },
+                { id: 'ecosystem', label: 'Studios', icon: Orbit },
                 { id: 'exams', label: 'Exams', icon: ClipboardCheck },
-                { id: 'tutor', label: 'AI Tutor', icon: Bot },
-                { id: 'community', label: 'Chat', icon: Users },
               ] as const
             ).map(({ id, label, icon: Icon }) => {
               const active = activeSection === id && !mobileMenuOpen;
               const lockedOut = examFocusLocked && id !== 'exams';
-              const showChatBadge = id === 'community' && unreadChatCount > 0;
               return (
                 <button
                   key={id}
@@ -4278,21 +5310,16 @@ function StudySphereShell({
                     setMobileMenuOpen(false);
                     setActiveSection(id);
                   }}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[11px] font-medium transition-colors ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] w-full text-[11px] font-medium transition-colors select-none touch-manipulation active:scale-95 ${
                     lockedOut
                       ? 'opacity-35 cursor-not-allowed text-slate-400'
                       : active
-                        ? 'text-indigo-600 dark:text-indigo-400'
-                        : 'text-slate-500 dark:text-slate-400'
+                        ? 'text-indigo-600 dark:text-indigo-400 cursor-pointer'
+                        : 'text-slate-500 dark:text-slate-400 cursor-pointer'
                   }`}
                 >
                   <span className="relative inline-flex">
                     <Icon className="w-5 h-5" />
-                    {showChatBadge && (
-                      <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
-                        {unreadChatCount > 9 ? '9+' : unreadChatCount}
-                      </span>
-                    )}
                   </span>
                   <span className="truncate">{label}</span>
                 </button>
@@ -4306,7 +5333,7 @@ function StudySphereShell({
                 examFocusLocked
                   ? 'opacity-35 cursor-not-allowed text-slate-400'
                   : mobileMenuOpen ||
-                      !['dashboard', 'exams', 'tutor', 'community'].includes(activeSection)
+                      !['dashboard', 'tutor', 'ecosystem', 'exams'].includes(activeSection)
                     ? 'text-indigo-600 dark:text-indigo-400'
                     : 'text-slate-500 dark:text-slate-400'
               }`}
@@ -4360,6 +5387,23 @@ function StudySphereShell({
           setActiveSection('exams');
         }}
       />
+      <UniversalSearchModal
+        open={universalSearchOpen}
+        onClose={() => setUniversalSearchOpen(false)}
+        syllabi={syllabi}
+        notes={notes}
+        tutorSessions={tutorSessions}
+        exams={exams}
+        onNavigate={(sec) => setActiveSection(sec)}
+        onOpenExam={(sub, chs) => {
+          setPreselectedExam({ subject: sub, chapters: chs });
+          setActiveSection('exams');
+        }}
+        onOpenTutorPrompt={(sub, prompt) => {
+          setPrefillTutor({ subject: sub, prompt });
+          setActiveSection('tutor');
+        }}
+      />
       <HelpBoxModal
         open={helpBoxOpen}
         initialTab={helpBoxTab}
@@ -4411,6 +5455,14 @@ function StudySphereShell({
           })
         }
       />
+      <SchoolRegistrationAndAdminModal
+        open={schoolPortalOpen}
+        initialTab={isOwner ? 'admin' : 'register'}
+        isOwner={isOwner}
+        ownerEmail={firebaseUser?.email || profile.email}
+        onClose={() => setSchoolPortalOpen(false)}
+      />
+      <PrivacyPolicyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>
   );
 }

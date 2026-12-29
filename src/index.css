@@ -11,20 +11,38 @@
     --ss-accent-soft: rgba(99, 102, 241, 0.14);
     --ss-accent-glow: rgba(99, 102, 241, 0.28);
     --ss-accent-text: #4f46e5;
-    --ss-surface: rgba(255, 255, 255, 0.78);
-    --ss-surface-subtle: rgba(248, 250, 252, 0.72);
-    --ss-border: rgba(15, 23, 42, 0.09);
-    --ss-specular: rgba(255, 255, 255, 0.9);
-    --ss-grid-line: rgba(99, 102, 241, 0.045);
+    --ss-surface: rgba(255, 255, 255, 0.90);
+    --ss-surface-subtle: rgba(244, 247, 255, 0.85);
+    --ss-border: rgba(15, 23, 42, 0.08);
+    --ss-specular: rgba(255, 255, 255, 0.92);
+    --ss-grid-line: rgba(79, 70, 229, 0.055);
+    --ss-cosmic-bg: linear-gradient(160deg, #f7f9ff 0%, #eef3ff 38%, #f3efff 70%, #ecf9ff 100%);
+    --ss-star-color: rgba(79, 70, 229, 0.28);
+    --ss-star-color-2: rgba(14, 165, 233, 0.26);
+    --ss-nebula-a: rgba(99, 102, 241, 0.18);
+    --ss-nebula-b: rgba(14, 165, 233, 0.14);
+    --ss-nebula-c: rgba(168, 85, 247, 0.13);
+    --ss-nebula-d: rgba(196, 181, 253, 0.22);
+    --ss-sidebar-bg: linear-gradient(180deg, rgba(248, 250, 255, 0.88) 0%, rgba(238, 242, 255, 0.84) 55%, rgba(240, 247, 255, 0.88) 100%);
+    --ss-header-bg: linear-gradient(90deg, rgba(255, 255, 255, 0.88) 0%, rgba(243, 246, 255, 0.86) 50%, rgba(239, 248, 255, 0.88) 100%);
   }
 
   .dark {
-    --ss-accent-text: #818cf8;
-    --ss-surface: rgba(9, 14, 32, 0.62);
-    --ss-surface-subtle: rgba(6, 10, 24, 0.56);
-    --ss-border: rgba(148, 163, 184, 0.16);
-    --ss-specular: rgba(255, 255, 255, 0.08);
-    --ss-grid-line: rgba(129, 140, 248, 0.055);
+    --ss-accent-text: #a5b4fc;
+    --ss-surface: rgba(11, 16, 36, 0.82);
+    --ss-surface-subtle: rgba(15, 22, 48, 0.65);
+    --ss-border: rgba(148, 163, 184, 0.14);
+    --ss-specular: rgba(255, 255, 255, 0.05);
+    --ss-grid-line: rgba(129, 140, 248, 0.075);
+    --ss-cosmic-bg: linear-gradient(155deg, #040714 0%, #070d24 38%, #0e0a27 72%, #051126 100%);
+    --ss-star-color: rgba(226, 232, 240, 0.58);
+    --ss-star-color-2: rgba(125, 211, 252, 0.50);
+    --ss-nebula-a: rgba(79, 70, 229, 0.30);
+    --ss-nebula-b: rgba(34, 211, 238, 0.18);
+    --ss-nebula-c: rgba(147, 51, 234, 0.24);
+    --ss-nebula-d: rgba(99, 102, 241, 0.16);
+    --ss-sidebar-bg: linear-gradient(180deg, rgba(7, 11, 28, 0.90) 0%, rgba(14, 10, 38, 0.86) 55%, rgba(6, 12, 30, 0.92) 100%);
+    --ss-header-bg: linear-gradient(90deg, rgba(6, 10, 26, 0.88) 0%, rgba(13, 12, 36, 0.84) 55%, rgba(5, 13, 30, 0.88) 100%);
   }
 
   html {
@@ -37,6 +55,7 @@
   body {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    line-height: 1.55;
   }
 
   button,
@@ -46,6 +65,18 @@
   textarea,
   [role="button"] {
     touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  a[href],
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   @media (max-width: 640px) {
@@ -151,8 +182,17 @@
 [data-font-size="lg"] {
   font-size: 17px;
 }
+[data-font-size="xl"] {
+  font-size: 19px;
+}
 
 /* Accessibility Preferences */
+[data-high-contrast="true"] {
+  filter: contrast(1.16);
+}
+[data-high-contrast="true"] .ss-glass-panel {
+  border-color: rgba(99, 102, 241, 0.55) !important;
+}
 [data-dyslexia="true"] body {
   letter-spacing: 0.035em;
   word-spacing: 0.1em;
@@ -168,20 +208,30 @@
   scroll-behavior: auto !important;
 }
 
-/* Atmospheric Observatory Canvas + Subtle Precision Coordinate Grid */
+/* Atmospheric Cosmic Universe Canvas + Subtle Distant Stars & Precision Grid */
 .ss-canvas {
-  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
-  background-position: 0 0, 0 0, 0 0, 0 0;
+  background-color: #f6f8ff;
+  background-image: var(--ss-cosmic-bg);
+  background-size: 100% 100%;
+  background-position: 0 0;
+  transition: background-color 280ms ease;
+}
+.dark .ss-canvas {
+  background-color: #040714;
 }
 
 [data-theme-preset="cosmic"] .ss-canvas {
   background-image:
-    radial-gradient(ellipse 90% 55% at 50% -10%, rgba(99, 102, 241, 0.28), transparent 68%),
-    radial-gradient(ellipse 52% 44% at 92% 12%, rgba(56, 189, 248, 0.18), transparent 65%),
-    radial-gradient(ellipse 52% 42% at 8% 85%, rgba(168, 85, 247, 0.16), transparent 65%),
+    radial-gradient(ellipse 88% 52% at 50% -10%, var(--ss-nebula-a), transparent 68%),
+    radial-gradient(ellipse 56% 46% at 94% 14%, var(--ss-nebula-b), transparent 66%),
+    radial-gradient(ellipse 58% 48% at 6% 84%, var(--ss-nebula-c), transparent 68%),
+    radial-gradient(ellipse 42% 38% at 58% 92%, var(--ss-nebula-d), transparent 65%),
+    radial-gradient(1.5px 1.5px at 22px 34px, var(--ss-star-color) 99%, transparent 100%),
+    radial-gradient(1px 1px at 96px 72px, var(--ss-star-color-2) 99%, transparent 100%),
     linear-gradient(to right, var(--ss-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--ss-grid-line) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+    linear-gradient(to bottom, var(--ss-grid-line) 1px, transparent 1px),
+    var(--ss-cosmic-bg);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 180px 180px, 230px 230px, 48px 48px, 48px 48px, 100% 100%;
 }
 [data-theme-preset="aurora"] .ss-canvas {
   background-image:
@@ -240,21 +290,259 @@
   background-image: none;
 }
 
-/* Optical Glass Precision Surfaces */
+/* Clean Optical Surfaces — calm cosmic backdrop, crisp foreground hierarchy */
 .ss-glass-panel {
   background-color: var(--ss-surface);
   border: 1px solid var(--ss-border);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  box-shadow:
-    inset 0 1px 0 var(--ss-specular),
-    0 16px 36px -18px rgba(2, 6, 23, 0.42);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -18px rgba(15, 23, 42, 0.18);
+}
+.dark .ss-glass-panel {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 28px -18px rgba(2, 6, 23, 0.65);
 }
 
 .ss-glass-subtle {
   background-color: var(--ss-surface-subtle);
   border: 1px solid var(--ss-border);
-  box-shadow: inset 0 1px 0 var(--ss-specular);
+}
+
+/* ========================================================================= */
+/* DEDICATED COSMIC UNIVERSE WORKSPACE BACKGROUNDS (LIGHT & DARK MODES)      */
+/* ========================================================================= */
+.ss-surface-sidebar {
+  background: var(--ss-sidebar-bg);
+  border-color: rgba(79, 70, 229, 0.15);
+  box-shadow: inset -1px 0 0 rgba(99, 102, 241, 0.10);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+}
+.dark .ss-surface-sidebar {
+  border-color: rgba(129, 140, 248, 0.18);
+  box-shadow: inset -1px 0 0 rgba(56, 189, 248, 0.10), 8px 0 36px -24px rgba(79, 70, 229, 0.45);
+}
+
+.ss-surface-header {
+  background: var(--ss-header-bg);
+  border-color: rgba(79, 70, 229, 0.14);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+}
+.dark .ss-surface-header {
+  border-color: rgba(129, 140, 248, 0.18);
+  box-shadow: 0 10px 30px -24px rgba(56, 189, 248, 0.40);
+}
+
+.ss-surface-auth {
+  background-image:
+    radial-gradient(ellipse 75% 55% at 15% 18%, rgba(99, 102, 241, 0.18), transparent 65%),
+    radial-gradient(ellipse 68% 48% at 88% 12%, rgba(56, 189, 248, 0.16), transparent 64%),
+    radial-gradient(ellipse 70% 50% at 50% 96%, rgba(168, 85, 247, 0.16), transparent 66%),
+    var(--ss-cosmic-bg);
+}
+.dark .ss-surface-auth {
+  background-image:
+    radial-gradient(ellipse 76% 54% at 16% 18%, rgba(79, 70, 229, 0.34), transparent 64%),
+    radial-gradient(ellipse 64% 46% at 86% 16%, rgba(14, 165, 233, 0.24), transparent 62%),
+    radial-gradient(ellipse 68% 52% at 52% 94%, rgba(147, 51, 234, 0.28), transparent 66%),
+    var(--ss-cosmic-bg);
+}
+
+.ss-surface-dashboard {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 72% 40% at 20% 0%, rgba(99, 102, 241, 0.09), transparent 65%),
+    radial-gradient(ellipse 64% 42% at 88% 10%, rgba(56, 189, 248, 0.09), transparent 65%);
+}
+.dark .ss-surface-dashboard {
+  background:
+    radial-gradient(ellipse 72% 42% at 18% 0%, rgba(99, 102, 241, 0.18), transparent 66%),
+    radial-gradient(ellipse 64% 42% at 86% 10%, rgba(34, 211, 238, 0.13), transparent 66%);
+}
+
+.ss-surface-chat {
+  border-radius: 1.25rem;
+  padding: 0.25rem;
+  background:
+    radial-gradient(ellipse 70% 42% at 10% 6%, rgba(99, 102, 241, 0.10), transparent 65%),
+    radial-gradient(ellipse 64% 44% at 92% 92%, rgba(168, 85, 247, 0.09), transparent 65%),
+    radial-gradient(1.2px 1.2px at 40px 40px, var(--ss-star-color) 99%, transparent 100%);
+  background-size: 100% 100%, 100% 100%, 190px 190px;
+}
+.dark .ss-surface-chat {
+  background:
+    radial-gradient(ellipse 70% 42% at 10% 6%, rgba(79, 70, 229, 0.22), transparent 65%),
+    radial-gradient(ellipse 64% 44% at 92% 92%, rgba(147, 51, 234, 0.20), transparent 65%),
+    radial-gradient(1.2px 1.2px at 40px 40px, rgba(226, 232, 240, 0.32) 99%, transparent 100%);
+  background-size: 100% 100%, 100% 100%, 190px 190px;
+}
+
+.ss-surface-learning {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 76% 44% at 50% 0%, rgba(56, 189, 248, 0.11), transparent 66%),
+    radial-gradient(ellipse 56% 40% at 88% 85%, rgba(129, 140, 248, 0.10), transparent 64%);
+}
+.dark .ss-surface-learning {
+  background:
+    radial-gradient(ellipse 76% 44% at 50% 0%, rgba(56, 189, 248, 0.18), transparent 66%),
+    radial-gradient(ellipse 56% 40% at 88% 85%, rgba(99, 102, 241, 0.18), transparent 64%);
+}
+
+.ss-surface-lab {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 72% 46% at 12% 10%, rgba(6, 182, 212, 0.11), transparent 65%),
+    radial-gradient(ellipse 64% 44% at 90% 80%, rgba(59, 130, 246, 0.10), transparent 65%),
+    linear-gradient(to right, rgba(14, 165, 233, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 165, 233, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+.dark .ss-surface-lab {
+  background:
+    radial-gradient(ellipse 72% 46% at 12% 10%, rgba(6, 182, 212, 0.18), transparent 65%),
+    radial-gradient(ellipse 64% 44% at 90% 80%, rgba(37, 99, 235, 0.20), transparent 65%),
+    linear-gradient(to right, rgba(56, 189, 248, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.075) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+
+.ss-surface-3d {
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 45%, rgba(30, 64, 175, 0.24), transparent 70%),
+    linear-gradient(180deg, #050918 0%, #030611 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: inset 0 0 42px rgba(14, 165, 233, 0.10);
+}
+
+.ss-surface-whiteboard {
+  background:
+    linear-gradient(135deg, rgba(248, 250, 255, 0.94) 0%, rgba(238, 242, 255, 0.88) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+}
+.dark .ss-surface-whiteboard {
+  background:
+    linear-gradient(135deg, rgba(13, 18, 42, 0.84) 0%, rgba(16, 14, 46, 0.82) 100%);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+}
+
+.ss-surface-notebook {
+  border-radius: 1.25rem;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(245, 243, 255, 0.88) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.16);
+}
+.dark .ss-surface-notebook {
+  background: linear-gradient(180deg, rgba(15, 20, 46, 0.82) 0%, rgba(20, 14, 44, 0.82) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.20);
+}
+
+.ss-surface-mindmap {
+  background-color: rgba(248, 250, 255, 0.86);
+  background-image:
+    radial-gradient(circle, rgba(99, 102, 241, 0.18) 1px, transparent 1px),
+    radial-gradient(ellipse 68% 48% at 50% 0%, rgba(129, 140, 248, 0.12), transparent 68%);
+  background-size: 26px 26px, 100% 100%;
+  border: 1px solid rgba(99, 102, 241, 0.20);
+}
+.dark .ss-surface-mindmap {
+  background-color: rgba(7, 11, 28, 0.88);
+  background-image:
+    radial-gradient(circle, rgba(129, 140, 248, 0.22) 1px, transparent 1px),
+    radial-gradient(ellipse 68% 48% at 50% 0%, rgba(79, 70, 229, 0.22), transparent 68%);
+  background-size: 26px 26px, 100% 100%;
+  border: 1px solid rgba(129, 140, 248, 0.26);
+}
+
+.ss-surface-flashcards {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 65% 44% at 15% 12%, rgba(99, 102, 241, 0.12), transparent 66%),
+    radial-gradient(ellipse 65% 46% at 88% 88%, rgba(168, 85, 247, 0.12), transparent 66%);
+}
+.dark .ss-surface-flashcards {
+  background:
+    radial-gradient(ellipse 65% 44% at 15% 12%, rgba(99, 102, 241, 0.22), transparent 66%),
+    radial-gradient(ellipse 65% 46% at 88% 88%, rgba(168, 85, 247, 0.22), transparent 66%);
+}
+
+.ss-surface-mistakes {
+  border-radius: 1.25rem;
+  background:
+    linear-gradient(155deg, rgba(245, 243, 255, 0.80) 0%, rgba(239, 246, 255, 0.80) 100%);
+}
+.dark .ss-surface-mistakes {
+  background:
+    linear-gradient(155deg, rgba(22, 16, 48, 0.60) 0%, rgba(8, 18, 42, 0.60) 100%);
+}
+
+.ss-surface-career {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 72% 48% at 18% 8%, rgba(14, 165, 233, 0.12), transparent 66%),
+    radial-gradient(ellipse 68% 46% at 84% 88%, rgba(139, 92, 246, 0.14), transparent 66%),
+    radial-gradient(1.5px 1.5px at 36px 28px, var(--ss-star-color-2) 99%, transparent 100%);
+  background-size: 100% 100%, 100% 100%, 160px 160px;
+}
+.dark .ss-surface-career {
+  background:
+    radial-gradient(ellipse 72% 48% at 18% 8%, rgba(56, 189, 248, 0.20), transparent 66%),
+    radial-gradient(ellipse 68% 46% at 84% 88%, rgba(139, 92, 246, 0.24), transparent 66%),
+    radial-gradient(1.5px 1.5px at 36px 28px, rgba(186, 230, 253, 0.45) 99%, transparent 100%);
+  background-size: 100% 100%, 100% 100%, 160px 160px;
+}
+
+.ss-surface-exam {
+  border-radius: 1.25rem;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(99, 102, 241, 0.12);
+}
+.dark .ss-surface-exam {
+  background: rgba(9, 14, 34, 0.78);
+  border: 1px solid rgba(129, 140, 248, 0.16);
+}
+
+.ss-surface-library {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 70% 45% at 10% 0%, rgba(99, 102, 241, 0.10), transparent 65%),
+    radial-gradient(ellipse 60% 40% at 92% 96%, rgba(168, 85, 247, 0.10), transparent 65%);
+}
+.dark .ss-surface-library {
+  background:
+    radial-gradient(ellipse 70% 45% at 10% 0%, rgba(99, 102, 241, 0.20), transparent 65%),
+    radial-gradient(ellipse 60% 40% at 92% 96%, rgba(168, 85, 247, 0.18), transparent 65%);
+}
+
+.ss-surface-settings {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 72% 45% at 88% 0%, rgba(56, 189, 248, 0.09), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 12% 92%, rgba(129, 140, 248, 0.09), transparent 65%);
+}
+.dark .ss-surface-settings {
+  background:
+    radial-gradient(ellipse 72% 45% at 88% 0%, rgba(56, 189, 248, 0.14), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 12% 92%, rgba(99, 102, 241, 0.16), transparent 65%);
+}
+
+.ss-surface-notifications {
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse 65% 42% at 50% 0%, rgba(99, 102, 241, 0.12), transparent 65%),
+    radial-gradient(ellipse 50% 40% at 90% 80%, rgba(34, 211, 238, 0.08), transparent 65%);
+}
+.dark .ss-surface-notifications {
+  background:
+    radial-gradient(ellipse 65% 42% at 50% 0%, rgba(99, 102, 241, 0.22), transparent 65%),
+    radial-gradient(ellipse 50% 40% at 90% 80%, rgba(34, 211, 238, 0.14), transparent 65%);
+}
+
+.ss-surface-loading {
+  background-image:
+    radial-gradient(ellipse 76% 52% at 50% 18%, var(--ss-nebula-a), transparent 68%),
+    radial-gradient(ellipse 60% 46% at 84% 78%, var(--ss-nebula-b), transparent 66%),
+    radial-gradient(ellipse 56% 42% at 14% 74%, var(--ss-nebula-c), transparent 66%),
+    var(--ss-cosmic-bg);
 }
 
 .ss-glass-interactive {
@@ -264,11 +552,17 @@
     box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.ss-glass-interactive:hover {
-  border-color: color-mix(in srgb, var(--ss-accent) 45%, transparent);
-  box-shadow:
-    inset 0 1px 0 var(--ss-specular),
-    0 12px 28px -16px var(--ss-accent-glow);
+@media (hover: hover) and (pointer: fine) {
+  .ss-glass-interactive:hover {
+    border-color: color-mix(in srgb, var(--ss-accent) 45%, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--ss-specular),
+      0 12px 28px -16px var(--ss-accent-glow);
+  }
+}
+
+.ss-glass-interactive:active {
+  transform: scale(0.99);
 }
 
 /* Primary Luminous Action Button */
@@ -281,11 +575,13 @@
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease, box-shadow 150ms ease;
 }
 
-.ss-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 12px 24px -8px var(--ss-accent-glow);
+@media (hover: hover) and (pointer: fine) {
+  .ss-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      0 12px 24px -8px var(--ss-accent-glow);
+  }
 }
 
 .ss-btn-primary:active:not(:disabled) {

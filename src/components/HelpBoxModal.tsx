@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  OWNER_EMAIL,
+  buildOwnerMailtoUrl,
   submitHelpMistakeReport,
   updateHelpMistakeReportStatus,
 } from '../lib/helpReportsService';
@@ -57,7 +59,7 @@ const CATEGORY_OPTIONS: Array<{
 const SECTION_LABELS: Array<{ id: string; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'tutor', label: 'AI Study Companion' },
-  { id: 'videos', label: 'AI Video Lessons' },
+  { id: 'videos', label: 'Interactive Learning Studio' },
   { id: 'exams', label: 'Exams & AI Evaluation' },
   { id: 'syllabus', label: 'Syllabus & Chapter Tracker' },
   { id: 'pyqs', label: 'Important & Previous Year Questions' },
@@ -162,11 +164,17 @@ export const HelpBoxModal: React.FC<HelpBoxModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [lastSubmittedMailto, setLastSubmittedMailto] = useState<string | null>(null);
 
   // Owner Inbox triage state
   const [inboxFilter, setInboxFilter] = useState<'all' | HelpReportStatus>('all');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyReportId, setBusyReportId] = useState<string | null>(null);
+  const [emailAlertStatus, setEmailAlertStatus] = useState<{
+    configured: boolean;
+    provider: string;
+    targetEmail: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -174,6 +182,15 @@ export const HelpBoxModal: React.FC<HelpBoxModalProps> = ({
     setSection(currentSection || 'dashboard');
     setErrorMsg(null);
     setSuccessMsg(null);
+    setLastSubmittedMailto(null);
+    if (isOwner) {
+      void fetch('/api/help-reports/email-status')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && typeof d.configured === 'boolean') setEmailAlertStatus(d);
+        })
+        .catch(() => undefined);
+    }
   }, [open, initialTab, currentSection, isOwner]);
 
   const openOwnerCount = useMemo(
@@ -208,8 +225,12 @@ export const HelpBoxModal: React.FC<HelpBoxModalProps> = ({
       });
       setTitle('');
       setDescription('');
+      const emailSent = Boolean(created.emailAlert?.emailed);
+      setLastSubmittedMailto(emailSent ? null : buildOwnerMailtoUrl(created));
       setSuccessMsg(
-        'Mistake report submitted! The Study Sphere Owner has been notified in real time.'
+        emailSent
+          ? `Report submitted! The Study Sphere Owner has been notified in real time and emailed at ${created.emailAlert?.targetEmail || OWNER_EMAIL}.`
+          : `Report submitted to the Owner Inbox in real time. Automated email requires RESEND_API_KEY in server secrets, or tap "Send via Email" below to email ${OWNER_EMAIL}.`
       );
       onReportSubmitted?.(created);
     } catch (err) {
@@ -359,18 +380,28 @@ export const HelpBoxModal: React.FC<HelpBoxModalProps> = ({
           )}
 
           {successMsg && (
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-200 flex items-center justify-between gap-3">
-              <div className="flex items-start gap-2">
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{successMsg}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('my_reports')}
-                className="shrink-0 underline font-semibold cursor-pointer"
-              >
-                View status
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                {lastSubmittedMailto && (
+                  <a
+                    href={lastSubmittedMailto}
+                    className="rounded-lg border border-emerald-600/40 bg-emerald-600 text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-emerald-700 transition-colors"
+                  >
+                    Send via Email
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('my_reports')}
+                  className="shrink-0 underline font-semibold cursor-pointer"
+                >
+                  View status
+                </button>
+              </div>
             </div>
           )}
 
@@ -594,6 +625,21 @@ export const HelpBoxModal: React.FC<HelpBoxModalProps> = ({
 
           {activeTab === 'owner_inbox' && isOwner && (
             <div className="space-y-4">
+              {emailAlertStatus && (
+                <div
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                    emailAlertStatus.configured
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
+                      : 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                  }`}
+                >
+                  <span>
+                    {emailAlertStatus.configured
+                      ? `Live email alerts active (${emailAlertStatus.provider}) → ${emailAlertStatus.targetEmail}`
+                      : `Email alerts awaiting secret setup: add RESEND_API_KEY in Settings → Secrets to auto-email ${emailAlertStatus.targetEmail}.`}
+                  </span>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(['all', 'open', 'reviewing', 'resolved', 'dismissed'] as const).map((status) => (
