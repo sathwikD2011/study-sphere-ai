@@ -402,10 +402,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const activeProfileTheme = getProfileThemeMeta(profile.profileTheme);
 
   return (
-    <div className="space-y-6 sm:space-y-7">
+    <div className="ss-dashboard-v2 space-y-6 sm:space-y-7">
       {/* Welcome Banner — Calm, Spacious, Single Focal Action */}
       <section
-        className={`ss-glass-panel rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch ${
+        className={`ss-glass-panel ss-dashboard-hero rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch ${
           activeProfileTheme ? activeProfileTheme.panelClasses : ''
         }`}
       >
