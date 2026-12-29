@@ -3,7 +3,7 @@ name: Build Android APK & AAB
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, study-sphere-upgrade]
     paths:
       - 'android/**'
       - 'capacitor.config.json'
