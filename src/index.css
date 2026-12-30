@@ -1236,3 +1236,85 @@
   .ss-dashboard-v2 > section { animation: none !important; }
   .ss-dashboard-v2 .ss-dashboard-hero img { transition: none !important; }
 }
+
+
+/* STUDY SPHERE 2.0 — polished app-wide interaction layer */
+:root {
+  --ss-motion-fast: 160ms;
+  --ss-motion-standard: 240ms;
+  --ss-motion-emphasis: 420ms;
+}
+.ss-canvas {
+  min-height: 100vh;
+  position: relative;
+}
+.ss-canvas :is(button, a, [role="button"], input, select, textarea) {
+  transition:
+    color var(--ss-motion-fast) ease,
+    background-color var(--ss-motion-fast) ease,
+    border-color var(--ss-motion-fast) ease,
+    box-shadow var(--ss-motion-standard) ease,
+    transform var(--ss-motion-standard) cubic-bezier(.2,.75,.25,1);
+}
+.ss-canvas :is(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--ss-accent, #818cf8);
+  outline-offset: 3px;
+}
+.ss-canvas :is(input, select, textarea) {
+  accent-color: var(--ss-accent, #6366f1);
+}
+.ss-dashboard-v2 {
+  width: 100%;
+  max-width: 1560px;
+  margin-inline: auto;
+}
+.ss-dashboard-v2 > section:not(.ss-dashboard-hero) {
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: var(--ss-radius-card);
+  box-shadow: var(--ss-shadow-card);
+  transition: border-color var(--ss-motion-standard) ease,
+              transform var(--ss-motion-standard) ease,
+              box-shadow var(--ss-motion-standard) ease;
+}
+.ss-dashboard-v2 > section:not(.ss-dashboard-hero):hover {
+  border-color: rgba(129, 140, 248, .34);
+  box-shadow: 0 22px 56px -38px rgba(79, 70, 229, .38);
+}
+.ss-dashboard-v2 :is(h2, h3) {
+  text-wrap: balance;
+}
+.ss-dashboard-v2 :is(p, li) {
+  text-wrap: pretty;
+}
+.ss-glass-panel {
+  border: 1px solid rgba(148, 163, 184, .16);
+}
+.dark .ss-glass-panel {
+  border-color: rgba(148, 163, 184, .13);
+  background-color: rgba(15, 23, 42, .58);
+}
+.ss-surface-sidebar {
+  border-right: 1px solid rgba(148, 163, 184, .16);
+}
+.ss-surface-header {
+  border-bottom: 1px solid rgba(148, 163, 184, .14);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+}
+@media (max-width: 640px) {
+  .ss-dashboard-v2 {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .ss-dashboard-v2 > section:not(.ss-dashboard-hero) {
+    border-radius: 1.05rem;
+  }
+  .ss-dashboard-v2 .ss-dashboard-hero > div:first-child {
+    padding: 1.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-canvas :is(button, a, [role="button"], input, select, textarea),
+  .ss-dashboard-v2 > section:not(.ss-dashboard-hero) {
+    transition: none !important;
+  }
+}
