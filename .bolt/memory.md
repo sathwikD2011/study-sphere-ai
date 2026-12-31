@@ -2,8 +2,8 @@
 
 ## Product intent & audience
 
-- No explicit product definition yet; project is a Vite + React app with no user-provided description so far.
-- User asked about viewing/accessing the app's URL, suggesting interest in previewing or sharing the running app.
+- User wants to package the Vite + React web app as an Android APK and AAB (Play Store distribution target).
+- App itself still lacks a user-provided description of what it does.
 
 ## Brand personality & voice
 
@@ -15,11 +15,15 @@
 
 ## Decisions, constraints & rationale
 
-- No public URL exists yet; app runs only in the Bolt preview panel. Publishing/deploying is required for a shareable live URL.
-- Dependency installation failed at session start — likely blocks the preview from loading; fixing the install was proposed to the user.
+- Project is set up as a Capacitor Android app (`android/` folder) with build scripts and a GitHub Actions workflow ("Build Android APK & AAB") for cloud builds.
+- Fixed failing dependency install (build tool/bundler version mismatch); web build now succeeds and feeds the Android project.
+- Latest web files synced into the Android project; ready to compile.
+- Bolt workspace has no Java/Android toolchain, so APK/AAB compilation must happen externally via: (1) GitHub Actions cloud build (recommended; AAB signing needs a keystore stored as GitHub secrets — reference only, never store the key material), or (2) Android Studio locally opening the `android/` folder.
+- Pre-existing TypeScript type warnings in app code exist but don't block the web or Android build.
+- Project contains an `ANDROID_BUILD_GUIDE.md` documenting the build paths.
 
 ## Open questions & assumptions
 
-- What is the app supposed to be/do? (No user description yet.)
-- Did the user want the dependency install fixed so the preview works?
-- Does the user intend to publish/deploy to get a public link?
+- What is the app actually meant to do? (Still no user description.)
+- Will the user connect the project to GitHub to run the cloud build workflow?
+- For a Play Store AAB: has the user created a signing key, and do they understand the secrets setup?
