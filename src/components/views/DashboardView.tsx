@@ -402,10 +402,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const activeProfileTheme = getProfileThemeMeta(profile.profileTheme);
 
   return (
-    <div className="space-y-6 sm:space-y-7">
+    <div className="ss-dashboard-v2 space-y-6 sm:space-y-7">
       {/* Welcome Banner — Calm, Spacious, Single Focal Action */}
       <section
-        className={`ss-glass-panel rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch ${
+        className={`ss-glass-panel ss-dashboard-hero rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch ${
           activeProfileTheme ? activeProfileTheme.panelClasses : ''
         }`}
       >
@@ -471,14 +471,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Compact Quick Actions */}
-      <section aria-label="Quick Actions" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Eight direct routes into the core Study Sphere learning ecosystem */}
+      <section aria-label="Quick Actions" className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {(
           [
-            { label: 'Ask AI', subtitle: 'Doubts & explanations', icon: Bot, target: 'tutor' as NavSectionId },
-            { label: 'Create Notes', subtitle: 'Personal Library & sheets', icon: FileText, target: 'notes' as NavSectionId },
-            { label: 'Generate Paper', subtitle: 'Mock exams & evaluation', icon: ClipboardCheck, target: 'exams' as NavSectionId },
-            { label: 'Open Studios', subtitle: 'Labs, 3D & Whiteboard', icon: PenTool, target: 'ecosystem' as NavSectionId },
+            { label: 'Ask AI Teacher', subtitle: 'Doubts & explanations', icon: Bot, target: 'tutor' as NavSectionId },
+            { label: 'My Notes', subtitle: 'Personal library & sheets', icon: FileText, target: 'notes' as NavSectionId },
+            { label: 'Mock Exams', subtitle: 'Practice & evaluation', icon: ClipboardCheck, target: 'exams' as NavSectionId },
+            { label: 'Learning Studios', subtitle: '3D, whiteboard & creation', icon: PenTool, target: 'ecosystem' as NavSectionId },
+            { label: 'Virtual Lab', subtitle: 'Explore STEM experiments', icon: FlaskConical, target: 'labverse' as NavSectionId },
+            { label: 'Discovery', subtitle: 'Explore ideas & concepts', icon: Compass, target: 'discovery' as NavSectionId },
+            { label: 'Exam Prep', subtitle: 'Plans, PYQs & strategy', icon: Target, target: 'exam_prep' as NavSectionId },
+            { label: 'Study Rooms', subtitle: 'Learn with your community', icon: Users, target: 'community' as NavSectionId },
           ]
         ).map(({ label, subtitle, icon: Icon, target }) => (
           <SurfaceCard
@@ -486,7 +490,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             padded="sm"
             interactive
             onClick={() => onNavigate(target)}
-            className="flex items-center gap-3.5"
+            className="flex items-center gap-3.5 min-h-[76px]"
           >
             <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
               <Icon className="w-5 h-5" />

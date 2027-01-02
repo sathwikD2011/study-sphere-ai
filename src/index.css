@@ -1135,3 +1135,186 @@
     display: none !important;
   }
 }
+
+
+/* =========================================================================
+   STUDY SPHERE VISUAL FOUNDATION — COSMIC CAMPUS
+   Refined surfaces, a deeper cosmic backdrop and calm dashboard motion.
+   ========================================================================= */
+:root {
+  --ss-radius-card: 1.35rem;
+  --ss-radius-control: 0.9rem;
+  --ss-shadow-card: 0 18px 50px -32px rgba(15, 23, 42, 0.34);
+  --ss-panel-highlight: rgba(255, 255, 255, 0.72);
+}
+.dark {
+  --ss-shadow-card: 0 22px 58px -30px rgba(0, 0, 0, 0.72);
+  --ss-panel-highlight: rgba(255, 255, 255, 0.075);
+}
+.ss-canvas {
+  background-attachment: fixed;
+  isolation: isolate;
+}
+[data-theme-preset="cosmic"] .ss-canvas {
+  background-image:
+    radial-gradient(ellipse 72% 42% at 50% -8%, var(--ss-nebula-a), transparent 72%),
+    radial-gradient(ellipse 48% 42% at 100% 32%, var(--ss-nebula-b), transparent 72%),
+    radial-gradient(ellipse 54% 48% at 0% 82%, var(--ss-nebula-c), transparent 72%),
+    radial-gradient(ellipse 38% 34% at 68% 100%, var(--ss-nebula-d), transparent 72%),
+    radial-gradient(1.4px 1.4px at 24px 28px, var(--ss-star-color) 99%, transparent 100%),
+    radial-gradient(1px 1px at 108px 86px, var(--ss-star-color-2) 99%, transparent 100%),
+    linear-gradient(to right, var(--ss-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ss-grid-line) 1px, transparent 1px),
+    var(--ss-cosmic-bg);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 176px 176px, 224px 224px, 52px 52px, 52px 52px, 100% 100%;
+}
+.ss-glass-panel {
+  border-radius: var(--ss-radius-card);
+  box-shadow: var(--ss-shadow-card), inset 0 1px 0 var(--ss-panel-highlight);
+  backdrop-filter: blur(18px) saturate(138%);
+  -webkit-backdrop-filter: blur(18px) saturate(138%);
+}
+.ss-glass-subtle {
+  border-radius: var(--ss-radius-control);
+  box-shadow: inset 0 1px 0 var(--ss-panel-highlight);
+}
+.ss-surface-sidebar {
+  backdrop-filter: blur(26px) saturate(155%);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+}
+.ss-surface-header {
+  box-shadow: 0 12px 34px -28px rgba(15, 23, 42, 0.5);
+}
+.ss-dashboard-v2 {
+  position: relative;
+  isolation: isolate;
+}
+.ss-dashboard-v2 > section {
+  animation: ssDashboardEnter 480ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+.ss-dashboard-v2 > section:nth-of-type(2) { animation-delay: 45ms; }
+.ss-dashboard-v2 > section:nth-of-type(3) { animation-delay: 90ms; }
+.ss-dashboard-v2 .ss-dashboard-hero {
+  position: relative;
+  border-color: rgba(129, 140, 248, 0.24);
+  box-shadow: 0 24px 70px -42px rgba(79, 70, 229, 0.52), inset 0 1px 0 var(--ss-panel-highlight);
+}
+.ss-dashboard-v2 .ss-dashboard-hero > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+.ss-dashboard-v2 .ss-dashboard-hero h1 {
+  letter-spacing: -0.045em;
+}
+.ss-dashboard-v2 .ss-dashboard-hero > div:last-child {
+  overflow: hidden;
+}
+.ss-dashboard-v2 .ss-dashboard-hero > div:last-child img {
+  transform: scale(1.015);
+  transition: transform 700ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+.ss-dashboard-v2 .ss-dashboard-hero:hover > div:last-child img {
+  transform: scale(1.055);
+}
+.ss-dashboard-v2 .ss-btn-primary {
+  box-shadow: 0 8px 22px -12px var(--ss-accent-glow);
+}
+.ss-dashboard-v2 .ss-btn-primary:hover {
+  box-shadow: 0 12px 28px -12px var(--ss-accent-glow);
+  transform: translateY(-1px);
+}
+@keyframes ssDashboardEnter {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 640px) {
+  .ss-dashboard-v2 { gap: 1.15rem; }
+  .ss-dashboard-v2 .ss-dashboard-hero { border-radius: 1.15rem; }
+  .ss-glass-panel { backdrop-filter: blur(13px) saturate(128%); -webkit-backdrop-filter: blur(13px) saturate(128%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-dashboard-v2 > section { animation: none !important; }
+  .ss-dashboard-v2 .ss-dashboard-hero img { transition: none !important; }
+}
+
+
+/* STUDY SPHERE 2.0 — polished app-wide interaction layer */
+:root {
+  --ss-motion-fast: 160ms;
+  --ss-motion-standard: 240ms;
+  --ss-motion-emphasis: 420ms;
+}
+.ss-canvas {
+  min-height: 100vh;
+  position: relative;
+}
+.ss-canvas :is(button, a, [role="button"], input, select, textarea) {
+  transition:
+    color var(--ss-motion-fast) ease,
+    background-color var(--ss-motion-fast) ease,
+    border-color var(--ss-motion-fast) ease,
+    box-shadow var(--ss-motion-standard) ease,
+    transform var(--ss-motion-standard) cubic-bezier(.2,.75,.25,1);
+}
+.ss-canvas :is(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--ss-accent, #818cf8);
+  outline-offset: 3px;
+}
+.ss-canvas :is(input, select, textarea) {
+  accent-color: var(--ss-accent, #6366f1);
+}
+.ss-dashboard-v2 {
+  width: 100%;
+  max-width: 1560px;
+  margin-inline: auto;
+}
+.ss-dashboard-v2 > section:not(.ss-dashboard-hero) {
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: var(--ss-radius-card);
+  box-shadow: var(--ss-shadow-card);
+  transition: border-color var(--ss-motion-standard) ease,
+              transform var(--ss-motion-standard) ease,
+              box-shadow var(--ss-motion-standard) ease;
+}
+.ss-dashboard-v2 > section:not(.ss-dashboard-hero):hover {
+  border-color: rgba(129, 140, 248, .34);
+  box-shadow: 0 22px 56px -38px rgba(79, 70, 229, .38);
+}
+.ss-dashboard-v2 :is(h2, h3) {
+  text-wrap: balance;
+}
+.ss-dashboard-v2 :is(p, li) {
+  text-wrap: pretty;
+}
+.ss-glass-panel {
+  border: 1px solid rgba(148, 163, 184, .16);
+}
+.dark .ss-glass-panel {
+  border-color: rgba(148, 163, 184, .13);
+  background-color: rgba(15, 23, 42, .58);
+}
+.ss-surface-sidebar {
+  border-right: 1px solid rgba(148, 163, 184, .16);
+}
+.ss-surface-header {
+  border-bottom: 1px solid rgba(148, 163, 184, .14);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+}
+@media (max-width: 640px) {
+  .ss-dashboard-v2 {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .ss-dashboard-v2 > section:not(.ss-dashboard-hero) {
+    border-radius: 1.05rem;
+  }
+  .ss-dashboard-v2 .ss-dashboard-hero > div:first-child {
+    padding: 1.25rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-canvas :is(button, a, [role="button"], input, select, textarea),
+  .ss-dashboard-v2 > section:not(.ss-dashboard-hero) {
+    transition: none !important;
+  }
+}
